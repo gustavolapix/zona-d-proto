@@ -1,0 +1,2199 @@
+
+
+===== PROTOTYPE FILE: index.html =====
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ZONA D · Módulo de Operadores | PRIMAX</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Rethink+Sans:ital,wght@0,400..800;1,400..800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
+
+===== PROTOTYPE FILE: src/App.tsx =====
+import { useEffect, useState } from 'react'
+import {
+  Box,
+  Button,
+  Flex,
+  HStack,
+  SimpleGrid,
+  Stack,
+  Table,
+  Text,
+} from '@chakra-ui/react'
+import { LuPlus, LuUpload } from 'react-icons/lu'
+import { Tooltip } from './components/ui/tooltip'
+import { toaster } from './components/ui/toaster'
+import {
+  INITIAL_STORE,
+  PROGRAMAS_DISPONIBLES,
+  UI_TOKENS,
+  compareByType,
+  formatSpanishDate,
+  getUniqueUsersForOperador,
+  getVisibleEdsByOperador,
+  getVisibleEdsByRs,
+  getVisibleOperadores,
+  getVisibleRsByOperador,
+  nextSortState,
+  normalizeSearchToken,
+  resolvePersonProfile,
+  runDomainSelfChecks,
+  softDeleteEntity,
+  toggleEdsStatus,
+  toggleOperadorStatus,
+  toggleRazonSocialStatus,
+  type Eds,
+  type Operador,
+  type OperadoresStore,
+  type PersonProfile,
+  type RazonSocial,
+  type RelatedUser,
+  type SortDirection,
+} from './features/operadores/domain'
+import {
+  EntityCircleIcon,
+  MetricKpiCard,
+  RowActionButtons,
+  SortableColumnHeader,
+  StatusFilterBar,
+  StatusPill,
+  TablePaginationFooter,
+  UsersHoverCell,
+  downloadCsv,
+} from './features/operadores/components/Primitives'
+import {
+  GlobalSearchDialog,
+  TopNavBar,
+} from './features/operadores/components/TopBarAndSearch'
+import { OperativeSidebar } from './features/operadores/components/Sidebars'
+import {
+  DeleteConfirmDialog,
+  EdsFormDialog,
+  OperadorFormDialog,
+  PersonProfileDialog,
+  RazonSocialFormDialog,
+  StatusConfirmDialog,
+  type InlineLegalRepDraft,
+  type OperadorModalPayload,
+} from './features/operadores/components/Modals'
+
+if (import.meta.env.DEV) {
+  runDomainSelfChecks()
+}
+
+const ROOT_PAGE_SIZE = 8
+type OpSortKey = 'nombre' | 'rs' | 'eds' | 'usuarios' | 'fechaCreacion' | 'estado'
+
+function upsertLegalRepInUsers(
+  usuarios: RelatedUser[],
+  rep: InlineLegalRepDraft | null | undefined,
+  rsIdsToLink: string[],
+): RelatedUser[] {
+  if (!rep || !rep.nombre.trim()) return usuarios
+  const norm = normalizeSearchToken(rep.nombre)
+  const existingIdx = usuarios.findIndex((u) => normalizeSearchToken(u.nombre) === norm)
+
+  if (existingIdx >= 0) {
+    return usuarios.map((u, idx) =>
+      idx === existingIdx
+        ? {
+            ...u,
+            rol: 'Representante Legal',
+            razonSocialIds: Array.from(new Set([...u.razonSocialIds, ...rsIdsToLink])),
+          }
+        : u,
+    )
+  }
+
+  return [
+    ...usuarios,
+    {
+      id: `u-${Date.now()}`,
+      nombre: rep.nombre.trim(),
+      correo: rep.correo.trim() || `${norm.slice(0, 12)}@zonad-primax.co`,
+      telefono: rep.telefono.trim() || '+57 310 555 0199',
+      rol: 'Representante Legal',
+      razonSocialIds: rsIdsToLink,
+    },
+  ]
+}
+
+export default function App() {
+  const [store, setStore] = useState<OperadoresStore>(INITIAL_STORE)
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'activo' | 'inactivo'>('todos')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [opSort, setOpSort] = useState<{ key: OpSortKey; dir: SortDirection } | null>(null)
+
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [sidebarOpId, setSidebarOpId] = useState<string | null>(null)
+  const [sidebarRsId, setSidebarRsId] = useState<string | null>(null)
+  const [sidebarEdsId, setSidebarEdsId] = useState<string | null>(null)
+
+  const [selectedPersonProfile, setSelectedPersonProfile] = useState<PersonProfile | null>(null)
+
+  const [opModal, setOpModal] = useState<{
+    mode: 'create' | 'edit' | 'edit-unified'
+    operador?: Operador
+    rs?: RazonSocial
+    eds?: Eds
+  } | null>(null)
+  const [rsModal, setRsModal] = useState<{ operadorId: string; editingRs?: RazonSocial } | null>(null)
+  const [edsModal, setEdsModal] = useState<{
+    operadorId: string
+    rsId: string
+    editingEds?: Eds
+  } | null>(null)
+  const [statusTarget, setStatusTarget] = useState<{
+    level: 'operador' | 'rs' | 'eds'
+    id: string
+    nombre: string
+    currentStatus: 'activo' | 'inactivo'
+  } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    level: 'operador' | 'rs' | 'eds'
+    id: string
+    nombre: string
+  } | null>(null)
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const allOperadores = getVisibleOperadores(store)
+  const allRs = store.razonesSociales.filter(
+    (r) => r.estado !== 'eliminado' && allOperadores.some((o) => o.id === r.operadorId),
+  )
+  const allEds = store.estaciones.filter(
+    (e) => e.estado !== 'eliminado' && allRs.some((r) => r.id === e.razonSocialId),
+  )
+
+  const filteredOperadores = allOperadores.filter((op) => {
+    if (statusFilter !== 'todos' && op.estado !== statusFilter) return false
+    return true
+  })
+
+  const sortedOperadores = opSort
+    ? [...filteredOperadores].sort((a, b) => {
+        switch (opSort.key) {
+          case 'nombre':
+            return compareByType(a.nombre, b.nombre, opSort.dir, 'text')
+          case 'rs':
+            return compareByType(
+              getVisibleRsByOperador(store, a.id).length,
+              getVisibleRsByOperador(store, b.id).length,
+              opSort.dir,
+              'number',
+            )
+          case 'eds':
+            return compareByType(
+              getVisibleEdsByOperador(store, a.id).length,
+              getVisibleEdsByOperador(store, b.id).length,
+              opSort.dir,
+              'number',
+            )
+          case 'usuarios':
+            return compareByType(
+              getUniqueUsersForOperador(store, a.id).length,
+              getUniqueUsersForOperador(store, b.id).length,
+              opSort.dir,
+              'number',
+            )
+          case 'fechaCreacion':
+            return compareByType(
+              Date.parse(a.fechaCreacion) || 0,
+              Date.parse(b.fechaCreacion) || 0,
+              opSort.dir,
+              'number',
+            )
+          case 'estado':
+            return compareByType(a.estado, b.estado, opSort.dir, 'text')
+        }
+      })
+    : filteredOperadores
+
+  const paginatedOperadores = sortedOperadores.slice(
+    (currentPage - 1) * ROOT_PAGE_SIZE,
+    currentPage * ROOT_PAGE_SIZE,
+  )
+
+  const triggerOpSort = (key: OpSortKey, kind: 'text' | 'number') => {
+    setOpSort((prev) => nextSortState(prev, key, kind))
+    setCurrentPage(1)
+  }
+
+  const handleExportOperadores = () => {
+    downloadCsv(
+      'operadores-zona-d.csv',
+      ['Operador', 'Razones sociales', 'Estaciones (EDS)', 'Usuarios', 'Creación', 'Estado'],
+      sortedOperadores.map((op) => [
+        op.nombre,
+        getVisibleRsByOperador(store, op.id).length,
+        getVisibleEdsByOperador(store, op.id).length,
+        getUniqueUsersForOperador(store, op.id).length,
+        formatSpanishDate(op.fechaCreacion),
+        op.estado,
+      ]),
+    )
+  }
+
+  const sidebarOperador = sidebarOpId
+    ? allOperadores.find((o) => o.id === sidebarOpId) ?? null
+    : null
+
+  const handleOpenPersonProfile = (target: string | RelatedUser) => {
+    setSelectedPersonProfile(resolvePersonProfile(store, target))
+  }
+
+  const handleOperadorSubmit = (payload: OperadorModalPayload) => {
+    if (!opModal) return
+    const stamp = Date.now()
+
+    if (opModal.mode === 'create') {
+      const newOpId = `op-${stamp}`
+      const repName = payload.representanteLegal?.nombre.trim() || undefined
+
+      const newOp: Operador = {
+        id: newOpId,
+        nombre: payload.nombre,
+        estado: 'activo',
+        fechaCreacion: new Date().toISOString().slice(0, 10),
+        vistaUnificada: false,
+        representanteLegal: repName,
+      }
+
+      const createdInlineRsRecords: RazonSocial[] = payload.newInlineRsList.map((draft, idx) => {
+        const mergedDelegados = Array.from(
+          new Set([...(repName ? [repName] : []), ...draft.delegados]),
+        )
+        return {
+          id: `rs-${stamp}-${idx}`,
+          operadorId: newOpId,
+          nombre: draft.nombre,
+          nit: draft.nit,
+          estado: 'activo',
+          departamento: draft.departamento,
+          ciudad: draft.ciudad,
+          delegados: mergedDelegados,
+        }
+      })
+
+      const existingSelectedSet = new Set(payload.existingRsIds)
+      const allLinkedRsIds = [
+        ...createdInlineRsRecords.map((r) => r.id),
+        ...payload.existingRsIds,
+      ]
+
+      setStore((prev) => ({
+        ...prev,
+        operadores: [newOp, ...prev.operadores],
+        razonesSociales: [
+          ...createdInlineRsRecords,
+          ...prev.razonesSociales.map((r) =>
+            existingSelectedSet.has(r.id) ? { ...r, operadorId: newOpId } : r,
+          ),
+        ],
+        estaciones: prev.estaciones.map((e) =>
+          existingSelectedSet.has(e.razonSocialId) ? { ...e, operadorId: newOpId } : e,
+        ),
+        usuarios: upsertLegalRepInUsers(prev.usuarios, payload.representanteLegal, allLinkedRsIds),
+      }))
+
+      setOpModal(null)
+      setSidebarOpId(newOpId)
+      setSidebarRsId(null)
+      setSidebarEdsId(null)
+
+      toaster.create({
+        title: 'Operador creado',
+        description: `"${payload.nombre}" se creó con ${allLinkedRsIds.length} razón(es) social(es).`,
+        type: 'success',
+      })
+      return
+    }
+
+    if (opModal.mode === 'edit' && opModal.operador) {
+      const targetOpId = opModal.operador.id
+      const repName = payload.representanteLegal?.nombre.trim() || undefined
+      const opRsIds = getVisibleRsByOperador(store, targetOpId).map((r) => r.id)
+
+      setStore((prev) => ({
+        ...prev,
+        operadores: prev.operadores.map((o) =>
+          o.id === targetOpId
+            ? { ...o, nombre: payload.nombre, representanteLegal: repName }
+            : o,
+        ),
+        usuarios: upsertLegalRepInUsers(prev.usuarios, payload.representanteLegal, opRsIds),
+      }))
+      toaster.create({ title: 'Operador actualizado', type: 'success' })
+    } else if (opModal.mode === 'edit-unified' && opModal.operador && opModal.rs && opModal.eds) {
+      setStore((prev) => ({
+        ...prev,
+        operadores: prev.operadores.map((o) =>
+          o.id === opModal.operador?.id
+            ? { ...o, nombre: payload.soloNombreEstacion ? o.nombre : payload.nombre }
+            : o,
+        ),
+        razonesSociales: prev.razonesSociales.map((r) =>
+          r.id === opModal.rs?.id
+            ? {
+                ...r,
+                nombre: payload.soloNombreEstacion ? r.nombre : payload.nombre,
+                nit: payload.nit ?? r.nit,
+                departamento: payload.departamento ?? r.departamento,
+                ciudad: payload.ciudad ?? r.ciudad,
+                delegados: (payload.delegados ?? '')
+                  .split(',')
+                  .map((d) => d.trim())
+                  .filter(Boolean),
+              }
+            : r,
+        ),
+        estaciones: prev.estaciones.map((e) =>
+          e.id === opModal.eds?.id
+            ? {
+                ...e,
+                nombre: payload.nombre,
+                pbl: payload.pbl ?? e.pbl,
+                correo: payload.correo ?? e.correo,
+                telefono: payload.telefono ?? e.telefono,
+                direccion: payload.direccion ?? e.direccion,
+                ciudad: payload.ciudad ?? e.ciudad,
+                coordenadas: {
+                  lat: payload.lat ?? e.coordenadas.lat,
+                  lng: payload.lng ?? e.coordenadas.lng,
+                },
+                area: payload.area ?? e.area,
+                areaTm: payload.areaTm ?? e.areaTm,
+                areaComercial: payload.areaComercial ?? e.areaComercial,
+                gestorCampana: payload.gestorCampana ?? e.gestorCampana,
+                tmLider: payload.tmLider ?? e.tmLider,
+                cantidadVendedores: payload.cantidadVendedores ?? e.cantidadVendedores,
+                cantidadCanopies: payload.cantidadCanopies ?? e.cantidadCanopies,
+              }
+            : e,
+        ),
+      }))
+      toaster.create({
+        title: 'Datos actualizados',
+        description: payload.soloNombreEstacion
+          ? 'Nombre comercial aplicado solo a la estación.'
+          : 'Datos sincronizados en Operador, Razón Social y Estación.',
+        type: 'success',
+      })
+    }
+
+    setOpModal(null)
+  }
+
+  return (
+    <Box minH="100vh" w="full" p="20px">
+      <TopNavBar
+        onOpenSearch={() => setSearchOpen(true)}
+        onGoRoot={() => {
+          setSidebarOpId(null)
+          setSidebarRsId(null)
+          setSidebarEdsId(null)
+        }}
+      />
+
+      <Box w="full" pt="24px">
+        <Flex
+          justify="space-between"
+          align="center"
+          mb="20px"
+          gap={4}
+          flexWrap="wrap"
+        >
+          <Text
+            fontFamily="body"
+            fontSize="22px"
+            fontWeight="700"
+            color={UI_TOKENS.headingColor}
+            letterSpacing="-0.02em"
+            lineHeight="1.2"
+          >
+            Operadores
+          </Text>
+
+          <HStack gap="16px">
+            <Button
+              size="xs"
+              h="35px"
+              px={2.5}
+              borderRadius="full"
+              variant="plain"
+              bg="transparent"
+              color={UI_TOKENS.textPrimary}
+              fontWeight="500"
+              fontSize="12px"
+              gap={1.5}
+              _hover={{ bg: 'rgba(24, 24, 27, 0.04)' }}
+              onClick={handleExportOperadores}
+            >
+              <LuUpload size={14} />
+              Exportar
+            </Button>
+
+            <Button
+              size="sm"
+              h="35px"
+              px="16px"
+              borderRadius="full"
+              bg={UI_TOKENS.brandOrange}
+              color="white"
+              fontWeight="600"
+              fontSize="12px"
+              gap={1.5}
+              _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+              onClick={() => setOpModal({ mode: 'create' })}
+            >
+              <LuPlus size={14} />
+              Crear operador
+            </Button>
+          </HStack>
+        </Flex>
+
+        <SimpleGrid columns={{ base: 1, md: 3 }} gap="20px" mb="20px">
+          <MetricKpiCard
+            highlighted
+            label="Total de operadores"
+            value={allOperadores.length}
+          />
+          <MetricKpiCard
+            label="Total de razones sociales"
+            value={allRs.length}
+          />
+          <MetricKpiCard
+            label="Total de EDS"
+            value={allEds.length}
+          />
+        </SimpleGrid>
+
+        <Box
+          bg="white"
+          px="16px"
+          py="14px"
+          borderRadius="16px"
+          border="1px solid"
+          borderColor="#F4F4F5"
+          boxShadow={UI_TOKENS.cardShadow}
+        >
+          <Box mb="12px" px="4px">
+            <StatusFilterBar
+              value={statusFilter}
+              onChange={(next) => {
+                setStatusFilter(next)
+                setCurrentPage(1)
+              }}
+            />
+          </Box>
+
+          <Table.ScrollArea>
+            <Table.Root size="sm">
+              <Table.Header>
+                <Table.Row bg="transparent">
+                  <SortableColumnHeader
+                    first
+                    label="Operador"
+                    active={opSort?.key === 'nombre'}
+                    direction={opSort?.dir}
+                    onClick={() => triggerOpSort('nombre', 'text')}
+                  />
+                  <SortableColumnHeader
+                    label="Razones sociales"
+                    active={opSort?.key === 'rs'}
+                    direction={opSort?.dir}
+                    onClick={() => triggerOpSort('rs', 'number')}
+                  />
+                  <SortableColumnHeader
+                    label="Estaciones (EDS)"
+                    active={opSort?.key === 'eds'}
+                    direction={opSort?.dir}
+                    onClick={() => triggerOpSort('eds', 'number')}
+                  />
+                  <SortableColumnHeader
+                    label="Usuarios"
+                    active={opSort?.key === 'usuarios'}
+                    direction={opSort?.dir}
+                    onClick={() => triggerOpSort('usuarios', 'number')}
+                  />
+                  <SortableColumnHeader
+                    label="Creación"
+                    active={opSort?.key === 'fechaCreacion'}
+                    direction={opSort?.dir}
+                    onClick={() => triggerOpSort('fechaCreacion', 'number')}
+                  />
+                  <SortableColumnHeader
+                    label="Estado"
+                    active={opSort?.key === 'estado'}
+                    direction={opSort?.dir}
+                    onClick={() => triggerOpSort('estado', 'text')}
+                  />
+                  <Table.ColumnHeader
+                    h="44px"
+                    py="0"
+                    px="14px"
+                    bg="#F4F4F5"
+                    borderBottom="none"
+                    borderRightRadius="8px"
+                    color={UI_TOKENS.headingColor}
+                    fontWeight="500"
+                    fontSize="12px"
+                  >
+                    Acciones
+                  </Table.ColumnHeader>
+                </Table.Row>
+              </Table.Header>
+
+              <Table.Body>
+                {paginatedOperadores.map((op, idx) => {
+                  const rsCount = getVisibleRsByOperador(store, op.id).length
+                  const edsCount = getVisibleEdsByOperador(store, op.id).length
+                  const uniqueUsers = getUniqueUsersForOperador(store, op.id)
+
+                  return (
+                    <Table.Row
+                      key={op.id}
+                      h="44px"
+                      cursor="pointer"
+                      bg="transparent"
+                      _hover={{ bg: UI_TOKENS.subCardBg }}
+                      onClick={() => {
+                        setSidebarOpId(op.id)
+                        setSidebarRsId(null)
+                        setSidebarEdsId(null)
+                      }}
+                    >
+                      <Table.Cell maxW="300px" py="8px" px="14px" borderBottom="none" fontSize="13px">
+                        <HStack gap="10px">
+                          <EntityCircleIcon index={idx} uniformBlue />
+                          <Box minW={0}>
+                            <Tooltip content={op.nombre} disabled={op.nombre.length < 34}>
+                              <Text fontWeight="400" fontSize="13px" color={UI_TOKENS.textPrimary} truncate>
+                                {op.nombre}
+                              </Text>
+                            </Tooltip>
+                          </Box>
+                        </HStack>
+                      </Table.Cell>
+
+                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                        {rsCount}
+                      </Table.Cell>
+
+                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                        {edsCount}
+                      </Table.Cell>
+
+                      <Table.Cell
+                        py="8px"
+                        px="14px"
+                        borderBottom="none"
+                        fontSize="13px"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <UsersHoverCell
+                          compact
+                          users={uniqueUsers}
+                          onSelectUser={(u) => handleOpenPersonProfile(u)}
+                        />
+                      </Table.Cell>
+
+                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                        {formatSpanishDate(op.fechaCreacion)}
+                      </Table.Cell>
+
+                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px">
+                        <StatusPill estado={op.estado} />
+                      </Table.Cell>
+
+                      <Table.Cell py="8px" px="14px" borderBottom="none" onClick={(e) => e.stopPropagation()}>
+                        <RowActionButtons
+                          align="start"
+                          isActive={op.estado === 'activo'}
+                          onEdit={() => {
+                            if (op.vistaUnificada) {
+                              const rs = getVisibleRsByOperador(store, op.id)[0]
+                              const eds = rs ? getVisibleEdsByRs(store, rs.id)[0] : undefined
+                              if (rs && eds) {
+                                setOpModal({ mode: 'edit-unified', operador: op, rs, eds })
+                                return
+                              }
+                            }
+                            setOpModal({ mode: 'edit', operador: op })
+                          }}
+                          onToggleStatus={() =>
+                            setStatusTarget({
+                              level: 'operador',
+                              id: op.id,
+                              nombre: op.nombre,
+                              currentStatus: op.estado === 'activo' ? 'activo' : 'inactivo',
+                            })
+                          }
+                          onDelete={() =>
+                            setDeleteTarget({ level: 'operador', id: op.id, nombre: op.nombre })
+                          }
+                        />
+                      </Table.Cell>
+                    </Table.Row>
+                  )
+                })}
+              </Table.Body>
+            </Table.Root>
+          </Table.ScrollArea>
+
+          {sortedOperadores.length === 0 ? (
+            <Stack py={8} align="center" gap={2}>
+              <Text fontSize="13px" fontWeight="600" color={UI_TOKENS.headingColor}>
+                No hay operadores en estado "{statusFilter}"
+              </Text>
+              <Button
+                size="xs"
+                borderRadius="full"
+                variant="outline"
+                onClick={() => {
+                  setStatusFilter('todos')
+                  setCurrentPage(1)
+                }}
+              >
+                Mostrar todos
+              </Button>
+            </Stack>
+          ) : (
+            <TablePaginationFooter
+              totalItems={sortedOperadores.length}
+              pageSize={ROOT_PAGE_SIZE}
+              currentPage={currentPage}
+              onPageChange={setCurrentPage}
+            />
+          )}
+        </Box>
+      </Box>
+
+      {searchOpen && (
+        <GlobalSearchDialog
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          store={store}
+          onSelectResult={({ operadorId, rsId, edsId }) => {
+            setSidebarOpId(operadorId)
+            setSidebarRsId(rsId ?? null)
+            setSidebarEdsId(edsId ?? null)
+          }}
+          onQuickCreateOperador={() => setOpModal({ mode: 'create' })}
+        />
+      )}
+
+      <OperativeSidebar
+        open={Boolean(sidebarOperador)}
+        operador={sidebarOperador}
+        selectedRsId={sidebarRsId}
+        selectedEdsId={sidebarEdsId}
+        store={store}
+        onClose={() => {
+          setSidebarOpId(null)
+          setSidebarRsId(null)
+          setSidebarEdsId(null)
+        }}
+        onSelectRs={(id) => {
+          setSidebarRsId(id)
+          setSidebarEdsId(null)
+        }}
+        onSelectEds={(id) => setSidebarEdsId(id)}
+        onOpenGlobalSearch={() => setSearchOpen(true)}
+        onOpenPersonProfile={handleOpenPersonProfile}
+        onEditOperador={(op) => setOpModal({ mode: 'edit', operador: op })}
+        onEditUnifiedEntity={(op, rs, eds) =>
+          setOpModal({ mode: 'edit-unified', operador: op, rs, eds })
+        }
+        onCreateRs={(operadorId) => setRsModal({ operadorId })}
+        onEditRs={(rs) => setRsModal({ operadorId: rs.operadorId, editingRs: rs })}
+        onToggleRsStatus={(rs) => {
+          const parentOp = store.operadores.find((o) => o.id === rs.operadorId)
+          if (rs.estado === 'inactivo' && parentOp?.estado !== 'activo') {
+            toaster.create({
+              title: 'Acción bloqueada',
+              description: 'Activa primero el Operador padre antes de activar esta Razón Social.',
+              type: 'error',
+            })
+            return
+          }
+          setStatusTarget({
+            level: 'rs',
+            id: rs.id,
+            nombre: rs.nombre,
+            currentStatus: rs.estado === 'activo' ? 'activo' : 'inactivo',
+          })
+        }}
+        onDeleteRs={(rs) => setDeleteTarget({ level: 'rs', id: rs.id, nombre: rs.nombre })}
+        onCreateEds={(operadorId, rsId) => setEdsModal({ operadorId, rsId })}
+        onEditEds={(eds) =>
+          setEdsModal({ operadorId: eds.operadorId, rsId: eds.razonSocialId, editingEds: eds })
+        }
+        onToggleEdsStatus={(eds) =>
+          setStatusTarget({
+            level: 'eds',
+            id: eds.id,
+            nombre: eds.nombre,
+            currentStatus: eds.estado === 'activo' ? 'activo' : 'inactivo',
+          })
+        }
+        onDeleteEds={(eds) => setDeleteTarget({ level: 'eds', id: eds.id, nombre: eds.nombre })}
+        onToggleOperadorStatus={(op) =>
+          setStatusTarget({
+            level: 'operador',
+            id: op.id,
+            nombre: op.nombre,
+            currentStatus: op.estado === 'activo' ? 'activo' : 'inactivo',
+          })
+        }
+        onDeleteOperador={(op) =>
+          setDeleteTarget({ level: 'operador', id: op.id, nombre: op.nombre })
+        }
+        onAffiliateProgram={(eds) => {
+          const nextProg = PROGRAMAS_DISPONIBLES.find(
+            (p) => !eds.programasAfiliados.some((ap) => ap.id === p.id),
+          )
+          if (!nextProg) {
+            toaster.create({
+              title: 'Catálogo completo',
+              description: 'Esta estación ya está afiliada a todos los programas disponibles.',
+              type: 'info',
+            })
+            return
+          }
+          setStore((prev) => ({
+            ...prev,
+            estaciones: prev.estaciones.map((e) =>
+              e.id === eds.id
+                ? { ...e, programasAfiliados: [...e.programasAfiliados, nextProg] }
+                : e,
+            ),
+          }))
+          toaster.create({
+            title: 'Programa afiliado',
+            description: `${nextProg.nombre} vinculado a ${eds.nombre}.`,
+            type: 'success',
+          })
+        }}
+      />
+
+      <PersonProfileDialog
+        profile={selectedPersonProfile}
+        onClose={() => setSelectedPersonProfile(null)}
+      />
+
+      {opModal && (
+        <OperadorFormDialog
+          key={`${opModal.mode}-${opModal.operador?.id ?? 'new'}`}
+          open={Boolean(opModal)}
+          mode={opModal.mode}
+          operador={opModal.operador}
+          unifiedRs={opModal.rs}
+          unifiedEds={opModal.eds}
+          store={store}
+          onClose={() => setOpModal(null)}
+          onSubmit={handleOperadorSubmit}
+        />
+      )}
+
+      {rsModal && (
+        <RazonSocialFormDialog
+          key={rsModal.editingRs?.id ?? 'new-rs'}
+          open={Boolean(rsModal)}
+          initialOperadorId={rsModal.operadorId}
+          editingRs={rsModal.editingRs}
+          store={store}
+          onClose={() => setRsModal(null)}
+          onSubmit={(data) => {
+            if (rsModal.editingRs) {
+              setStore((prev) => ({
+                ...prev,
+                razonesSociales: prev.razonesSociales.map((r) =>
+                  r.id === rsModal.editingRs?.id ? { ...r, ...data } : r,
+                ),
+                estaciones: prev.estaciones.map((e) =>
+                  e.razonSocialId === rsModal.editingRs?.id
+                    ? { ...e, operadorId: data.operadorId }
+                    : e,
+                ),
+              }))
+              toaster.create({ title: 'Razón Social actualizada', type: 'success' })
+            } else {
+              const newId = `rs-${Date.now()}`
+              setStore((prev) => ({
+                ...prev,
+                operadores: prev.operadores.map((o) =>
+                  o.id === data.operadorId ? { ...o, vistaUnificada: false } : o,
+                ),
+                razonesSociales: [
+                  ...prev.razonesSociales,
+                  { id: newId, estado: 'activo', ...data },
+                ],
+              }))
+              setSidebarRsId(newId)
+              toaster.create({ title: 'Razón Social creada', type: 'success' })
+            }
+            setRsModal(null)
+          }}
+        />
+      )}
+
+      {edsModal && (
+        <EdsFormDialog
+          key={edsModal.editingEds?.id ?? 'new-eds'}
+          open={Boolean(edsModal)}
+          initialOperadorId={edsModal.operadorId}
+          initialRsId={edsModal.rsId}
+          editingEds={edsModal.editingEds}
+          store={store}
+          onClose={() => setEdsModal(null)}
+          onSubmit={(data) => {
+            if (edsModal.editingEds) {
+              setStore((prev) => ({
+                ...prev,
+                estaciones: prev.estaciones.map((e) =>
+                  e.id === edsModal.editingEds?.id ? { ...e, ...data } : e,
+                ),
+              }))
+              toaster.create({ title: 'EDS actualizada', type: 'success' })
+            } else {
+              setStore((prev) => ({
+                ...prev,
+                operadores: prev.operadores.map((o) =>
+                  o.id === data.operadorId ? { ...o, vistaUnificada: false } : o,
+                ),
+                estaciones: [
+                  ...prev.estaciones,
+                  { id: `eds-${Date.now()}`, estado: 'activo', campanasActivas: 0, ...data },
+                ],
+              }))
+              setSidebarRsId(data.razonSocialId)
+              toaster.create({ title: 'Estación añadida', type: 'success' })
+            }
+            setEdsModal(null)
+          }}
+        />
+      )}
+
+      <StatusConfirmDialog
+        target={statusTarget}
+        store={store}
+        onClose={() => setStatusTarget(null)}
+        onConfirm={() => {
+          if (!statusTarget) return
+          if (statusTarget.level === 'operador') {
+            setStore((prev) => toggleOperadorStatus(prev, statusTarget.id))
+            toaster.create({ title: 'Estado del operador actualizado', type: 'success' })
+          } else if (statusTarget.level === 'rs') {
+            setStore((prev) => toggleRazonSocialStatus(prev, statusTarget.id))
+            toaster.create({ title: 'Estado de Razón Social actualizado', type: 'success' })
+          } else {
+            const res = toggleEdsStatus(store, statusTarget.id)
+            if (res.error) {
+              toaster.create({ title: 'No permitido', description: res.error, type: 'error' })
+            } else {
+              setStore(res.store)
+              toaster.create({ title: 'Estado de EDS actualizado', type: 'success' })
+            }
+          }
+          setStatusTarget(null)
+        }}
+      />
+
+      {deleteTarget && (
+        <DeleteConfirmDialog
+          key={deleteTarget.id}
+          target={deleteTarget}
+          store={store}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={() => {
+            setStore((prev) => softDeleteEntity(prev, deleteTarget.level, deleteTarget.id))
+            if (deleteTarget.level === 'operador') {
+              setSidebarOpId(null)
+            }
+            if (deleteTarget.level === 'rs') setSidebarRsId(null)
+            if (deleteTarget.level === 'eds') setSidebarEdsId(null)
+            setDeleteTarget(null)
+            toaster.create({ title: `${deleteTarget.nombre} eliminado`, type: 'warning' })
+          }}
+        />
+      )}
+    </Box>
+  )
+}
+
+
+===== PROTOTYPE FILE: src/index.css =====
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  background-color: #FAFAFA;
+  background-image:
+    radial-gradient(circle at 0% 100%, rgba(255, 105, 0, 0.07) 0%, rgba(255, 105, 0, 0) 36%),
+    radial-gradient(circle at 100% 100%, rgba(255, 105, 0, 0.07) 0%, rgba(255, 105, 0, 0) 36%);
+  background-attachment: fixed;
+  color: #3F3F46;
+  font-family: 'Rethink Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+
+===== PROTOTYPE FILE: src/main.tsx =====
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.tsx'
+import { Provider } from './components/ui/provider'
+import { Toaster } from './components/ui/toaster'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Provider>
+      <App />
+      <Toaster />
+    </Provider>
+  </StrictMode>,
+)
+
+
+===== PROTOTYPE FILE: src/components/ui/color-mode.tsx =====
+"use client"
+
+import type { IconButtonProps, SpanProps } from "@chakra-ui/react"
+import { ClientOnly, IconButton, Skeleton, Span } from "@chakra-ui/react"
+import { ThemeProvider, useTheme } from "next-themes"
+import type { ThemeProviderProps } from "next-themes"
+import * as React from "react"
+import { LuMoon, LuSun } from "react-icons/lu"
+
+export type ColorModeProviderProps = ThemeProviderProps
+
+export function ColorModeProvider(props: ColorModeProviderProps) {
+  return (
+    <ThemeProvider attribute="class" disableTransitionOnChange {...props} />
+  )
+}
+
+export type ColorMode = "light" | "dark"
+
+export interface UseColorModeReturn {
+  colorMode: ColorMode
+  setColorMode: (colorMode: ColorMode) => void
+  toggleColorMode: () => void
+}
+
+export function useColorMode(): UseColorModeReturn {
+  const { resolvedTheme, setTheme, forcedTheme } = useTheme()
+  const colorMode = forcedTheme || resolvedTheme
+  const toggleColorMode = () => {
+    setTheme(resolvedTheme === "dark" ? "light" : "dark")
+  }
+  return {
+    colorMode: colorMode as ColorMode,
+    setColorMode: setTheme,
+    toggleColorMode,
+  }
+}
+
+export function useColorModeValue<T>(light: T, dark: T) {
+  const { colorMode } = useColorMode()
+  return colorMode === "dark" ? dark : light
+}
+
+export function ColorModeIcon() {
+  const { colorMode } = useColorMode()
+  return colorMode === "dark" ? <LuMoon /> : <LuSun />
+}
+
+type ColorModeButtonProps = Omit<IconButtonProps, "aria-label">
+
+export const ColorModeButton = React.forwardRef<
+  HTMLButtonElement,
+  ColorModeButtonProps
+>(function ColorModeButton(props, ref) {
+  const { toggleColorMode } = useColorMode()
+  return (
+    <ClientOnly fallback={<Skeleton boxSize="9" />}>
+      <IconButton
+        onClick={toggleColorMode}
+        variant="ghost"
+        aria-label="Toggle color mode"
+        size="sm"
+        ref={ref}
+        {...props}
+        css={[{ _icon: { width: "5", height: "5" } }, props.css]}
+      >
+        <ColorModeIcon />
+      </IconButton>
+    </ClientOnly>
+  )
+})
+
+export const LightMode = React.forwardRef<HTMLSpanElement, SpanProps>(
+  function LightMode(props, ref) {
+    return (
+      <Span
+        color="fg"
+        display="contents"
+        colorPalette="gray"
+        colorScheme="light"
+        ref={ref}
+        {...props}
+        className={["chakra-theme light", props.className]
+          .filter(Boolean)
+          .join(" ")}
+      />
+    )
+  },
+)
+
+export const DarkMode = React.forwardRef<HTMLSpanElement, SpanProps>(
+  function DarkMode(props, ref) {
+    return (
+      <Span
+        color="fg"
+        display="contents"
+        colorPalette="gray"
+        colorScheme="dark"
+        ref={ref}
+        {...props}
+        className={["chakra-theme dark", props.className]
+          .filter(Boolean)
+          .join(" ")}
+      />
+    )
+  },
+)
+
+
+===== PROTOTYPE FILE: src/components/ui/provider.tsx =====
+"use client"
+
+import { ChakraProvider } from "@chakra-ui/react"
+import { zonaDSystem } from "../../theme"
+import {
+  ColorModeProvider,
+  type ColorModeProviderProps,
+} from "./color-mode"
+
+export function Provider(props: ColorModeProviderProps) {
+  return (
+    <ChakraProvider value={zonaDSystem}>
+      <ColorModeProvider forcedTheme="light" defaultTheme="light" {...props} />
+    </ChakraProvider>
+  )
+}
+
+
+===== PROTOTYPE FILE: src/components/ui/toaster.tsx =====
+"use client"
+
+import {
+  Toaster as ChakraToaster,
+  Portal,
+  Spinner,
+  Stack,
+  Toast,
+  createToaster,
+} from "@chakra-ui/react"
+
+export const toaster = createToaster({
+  placement: "bottom-end",
+  pauseOnPageIdle: true,
+})
+
+export const Toaster = () => {
+  return (
+    <Portal>
+      <ChakraToaster toaster={toaster} insetInline={{ mdDown: "4" }}>
+        {(toast) => (
+          <Toast.Root width={{ md: "sm" }}>
+            {toast.type === "loading" ? (
+              <Spinner size="sm" color="blue.solid" />
+            ) : (
+              <Toast.Indicator />
+            )}
+            <Stack gap="1" flex="1" maxWidth="100%">
+              {toast.title && <Toast.Title>{toast.title}</Toast.Title>}
+              {toast.description && (
+                <Toast.Description>{toast.description}</Toast.Description>
+              )}
+            </Stack>
+            {toast.action && (
+              <Toast.ActionTrigger>{toast.action.label}</Toast.ActionTrigger>
+            )}
+            {toast.closable && <Toast.CloseTrigger />}
+          </Toast.Root>
+        )}
+      </ChakraToaster>
+    </Portal>
+  )
+}
+
+
+===== PROTOTYPE FILE: src/components/ui/tooltip.tsx =====
+import { Tooltip as ChakraTooltip, Portal } from "@chakra-ui/react"
+import * as React from "react"
+
+export interface TooltipProps extends ChakraTooltip.RootProps {
+  showArrow?: boolean
+  portalled?: boolean
+  portalRef?: React.RefObject<HTMLElement | null>
+  content: React.ReactNode
+  contentProps?: ChakraTooltip.ContentProps
+  disabled?: boolean
+}
+
+export const Tooltip = React.forwardRef<HTMLDivElement, TooltipProps>(
+  function Tooltip(props, ref) {
+    const {
+      showArrow = false,
+      children,
+      disabled,
+      portalled = true,
+      content,
+      contentProps,
+      portalRef,
+      positioning = { placement: "bottom", gutter: 6 },
+      openDelay = 120,
+      closeDelay = 80,
+      ...rest
+    } = props
+
+    if (disabled) return children
+
+    return (
+      <ChakraTooltip.Root
+        openDelay={openDelay}
+        closeDelay={closeDelay}
+        positioning={positioning}
+        {...rest}
+      >
+        <ChakraTooltip.Trigger asChild>{children}</ChakraTooltip.Trigger>
+        <Portal disabled={!portalled} container={portalRef}>
+          <ChakraTooltip.Positioner zIndex={1800}>
+            <ChakraTooltip.Content
+              ref={ref}
+              bg="#E4E4E7"
+              color="#27272A"
+              border="1px solid"
+              borderColor="#D4D4D8"
+              borderRadius="8px"
+              px={2.5}
+              py={1}
+              fontSize="xs"
+              fontWeight="600"
+              boxShadow="0 4px 12px rgba(24, 24, 27, 0.08)"
+              {...contentProps}
+            >
+              {showArrow && (
+                <ChakraTooltip.Arrow>
+                  <ChakraTooltip.ArrowTip bg="#E4E4E7" />
+                </ChakraTooltip.Arrow>
+              )}
+              {content}
+            </ChakraTooltip.Content>
+          </ChakraTooltip.Positioner>
+        </Portal>
+      </ChakraTooltip.Root>
+    )
+  },
+)
+
+
+===== PROTOTYPE FILE: src/features/operadores/domain.ts =====
+export type EntityStatus = 'activo' | 'inactivo' | 'eliminado'
+export type SortDirection = 'asc' | 'desc'
+
+export interface RelatedUser {
+  id: string
+  nombre: string
+  correo: string
+  telefono: string
+  rol: string
+  razonSocialIds: string[]
+}
+
+export interface LegalRepCandidate {
+  id: string
+  nombre: string
+  correo: string
+  telefono: string
+  rol: string
+}
+
+export interface PersonProfile {
+  id: string
+  nombre: string
+  correo: string
+  telefono: string
+  rol: string
+  estado: 'activo'
+  vinculos: {
+    rsId: string
+    rsNombre: string
+    nit: string
+    ciudad: string
+    operadorNombre: string
+    relacion: string
+  }[]
+}
+
+export interface AffiliatedProgram {
+  id: string
+  nombre: string
+  categoria: string
+  url: string
+}
+
+export interface Operador {
+  id: string
+  nombre: string
+  estado: EntityStatus
+  fechaCreacion: string
+  vistaUnificada: boolean
+  representanteLegal?: string
+}
+
+export interface RazonSocial {
+  id: string
+  operadorId: string
+  nombre: string
+  nit: string
+  estado: EntityStatus
+  inactivoPorHerencia?: boolean
+  departamento: string
+  ciudad: string
+  delegados: string[]
+}
+
+export interface Eds {
+  id: string
+  razonSocialId: string
+  operadorId: string
+  nombre: string
+  pbl: string
+  correo: string
+  telefono: string
+  direccion: string
+  ciudad: string
+  coordenadas: { lat: number; lng: number }
+  area: string
+  areaTm: string
+  areaComercial: string
+  gestorCampana: string
+  tmLider: string
+  cantidadVendedores: number
+  cantidadCanopies: number
+  estado: EntityStatus
+  inactivoPorHerencia?: boolean
+  campanasActivas: number
+  programasAfiliados: AffiliatedProgram[]
+}
+
+export interface OperadoresStore {
+  operadores: Operador[]
+  razonesSociales: RazonSocial[]
+  estaciones: Eds[]
+  usuarios: RelatedUser[]
+}
+
+export const DEPARTAMENTOS_COLOMBIA: Record<string, string[]> = {
+  Antioquia: ['Medellín', 'Envigado', 'Rionegro', 'La Ceja', 'Bello'],
+  'Bogotá D.C.': ['Bogotá'],
+  Cundinamarca: ['Chía', 'Cota', 'Mosquera', 'Zipaquirá'],
+  'Valle del Cauca': ['Cali', 'Palmira', 'Yumbo'],
+  Atlántico: ['Barranquilla', 'Soledad', 'Puerto Colombia'],
+  Santander: ['Bucaramanga', 'Floridablanca', 'Girón'],
+}
+
+export const AREAS_CATALOG = ['Zona Centro', 'Zona Norte', 'Zona Antioquia', 'Zona Occidente']
+export const AREAS_TM_CATALOG = ['TM Retail Urbano', 'TM Corredor Vial', 'TM Flotas Pesadas']
+export const AREAS_COMERCIALES_CATALOG = ['B2C Combustibles', 'B2B Corporativo', 'Tiendas Listo!']
+export const GESTORES_TM_CATALOG = ['Camila Restrepo', 'Andrés Villamizar', 'Laura Mejía', 'Felipe Lozano']
+export const TM_LIDERES_CATALOG = ['Natalia Gómez', 'Carlos Eduardo Pérez', 'Diana Patricia Ríos']
+export const PROGRAMAS_DISPONIBLES: AffiliatedProgram[] = [
+  { id: 'prog-1', nombre: 'Colombia Puntos', categoria: 'Fidelización', url: 'https://zonad.primax.com.co/programas/colombia-puntos' },
+  { id: 'prog-2', nombre: 'Primax Go / Flotas', categoria: 'Corporativo B2B', url: 'https://zonad.primax.com.co/programas/primax-go' },
+  { id: 'prog-3', nombre: 'Club Listo! VIP', categoria: 'Conveniencia', url: 'https://zonad.primax.com.co/programas/club-listo' },
+]
+
+export const UI_TOKENS = {
+  canvasBg: '#FAFAFA',
+  cardBg: '#FFFFFF',
+  cardShadow: '0 1px 3px rgba(24, 24, 27, 0.03)',
+  navShadow: '0 1px 4px rgba(24, 24, 27, 0.04)',
+  subCardBg: '#FAFAFA',
+  mutedBg: '#F4F4F5',
+  border: '#E4E4E7',
+  rowBorder: '#F4F4F5',
+  brandOrange: '#FF6900',
+  brandOrangeHover: '#E96000',
+  brandOrangeSoft: '#FFF3EB',
+  brandOrangeGradient: 'linear-gradient(115deg, #FF6900 0%, #FF8E3F 55%, #FFA76A 100%)',
+  brandBlue: '#1E22AA',
+  brandBlueSoft: '#EEEEFC',
+  darkPill: '#27272A',
+  darkPillHover: '#18181B',
+  headingColor: '#3F3F46',
+  textPrimary: '#27272A',
+  textMuted: '#71717A',
+  textSubtle: '#A1A1AA',
+  successBg: '#DCFCE7',
+  successText: '#16A34A',
+  errorBg: '#FEE2E2',
+  errorText: '#DC2626',
+  warningBg: '#FFF3EB',
+  warningText: '#BE4E00',
+} as const
+
+export const AVATAR_TINTS = [
+  { bg: '#C9CBF6', color: '#1E22AA' },
+  { bg: '#FAE8FF', color: '#A21CAF' },
+  { bg: '#FFDAC0', color: '#BE4E00' },
+] as const
+
+const MESES_ES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+]
+
+export function formatSpanishDate(iso: string): string {
+  const parts = iso.split('-')
+  if (parts.length !== 3) return iso
+  const year = parts[0]
+  const monthIdx = Number(parts[1]) - 1
+  const day = Number(parts[2])
+  const monthName = MESES_ES[monthIdx] ?? parts[1]
+  return `${monthName} ${day}, ${year}`
+}
+
+export function compareByType(
+  a: string | number,
+  b: string | number,
+  dir: SortDirection,
+  kind: 'text' | 'number',
+): number {
+  const factor = dir === 'asc' ? 1 : -1
+  if (kind === 'number') {
+    const numA = typeof a === 'number' ? a : Number(String(a).replace(/[^0-9.-]+/g, '')) || 0
+    const numB = typeof b === 'number' ? b : Number(String(b).replace(/[^0-9.-]+/g, '')) || 0
+    return (numA - numB) * factor
+  }
+  return String(a).localeCompare(String(b), 'es', { sensitivity: 'base', numeric: true }) * factor
+}
+
+export function nextSortState<K extends string>(
+  current: { key: K; dir: SortDirection } | null,
+  clickedKey: K,
+  kind: 'text' | 'number',
+): { key: K; dir: SortDirection } {
+  if (current && current.key === clickedKey) {
+    return { key: clickedKey, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+  }
+  return { key: clickedKey, dir: kind === 'number' ? 'desc' : 'asc' }
+}
+
+export const INITIAL_STORE: OperadoresStore = {
+  operadores: [
+    {
+      id: 'op-1',
+      nombre: 'Grupo Automotriz del Oriente',
+      estado: 'activo',
+      fechaCreacion: '2026-03-15',
+      vistaUnificada: false,
+      representanteLegal: 'Juan Torres',
+    },
+    {
+      id: 'op-2',
+      nombre: 'Districar LM',
+      estado: 'activo',
+      fechaCreacion: '2026-03-10',
+      vistaUnificada: true,
+      representanteLegal: 'Luis Mario Gómez',
+    },
+    {
+      id: 'op-3',
+      nombre: 'Inversiones Energéticas del Sur',
+      estado: 'inactivo',
+      fechaCreacion: '2026-01-22',
+      vistaUnificada: false,
+      representanteLegal: 'Hernán Darío Lozano',
+    },
+    {
+      id: 'op-4',
+      nombre: 'Combustibles Andinos Holding',
+      estado: 'inactivo',
+      fechaCreacion: '2026-02-05',
+      vistaUnificada: false,
+      representanteLegal: 'Adriana Morales',
+    },
+    {
+      id: 'op-5',
+      nombre: 'Estación Sabana Norte',
+      estado: 'activo',
+      fechaCreacion: '2026-04-02',
+      vistaUnificada: true,
+      representanteLegal: 'Marcela Prieto',
+    },
+    {
+      id: 'op-6',
+      nombre: 'Operadora Caribe Combustibles',
+      estado: 'activo',
+      fechaCreacion: '2026-03-28',
+      vistaUnificada: false,
+      representanteLegal: 'Roberto Carlos Meza',
+    },
+    {
+      id: 'op-7',
+      nombre: 'Red Antioqueña de Servicios',
+      estado: 'activo',
+      fechaCreacion: '2026-02-20',
+      vistaUnificada: false,
+      representanteLegal: 'Catalina Arango',
+    },
+    {
+      id: 'op-8',
+      nombre: 'Distribuidora Llanos Orientales',
+      estado: 'activo',
+      fechaCreacion: '2026-03-15',
+      vistaUnificada: false,
+      representanteLegal: 'Juan Torres',
+    },
+  ],
+  razonesSociales: [
+    {
+      id: 'rs-1',
+      operadorId: 'op-1',
+      nombre: 'Districar SAS',
+      nit: '900.412.889-1',
+      estado: 'activo',
+      departamento: 'Bogotá D.C.',
+      ciudad: 'Bogotá',
+      delegados: ['Mariana Ramirez Peña', 'Camilo Vélez Faria'],
+    },
+    {
+      id: 'rs-2',
+      operadorId: 'op-1',
+      nombre: 'RAMIRO HERNANDEZ SAS',
+      nit: '900.815.221-4',
+      estado: 'activo',
+      departamento: 'Cundinamarca',
+      ciudad: 'Chía',
+      delegados: ['Ramiro Hernández', 'Paula Andrea Soto'],
+    },
+    {
+      id: 'rs-3',
+      operadorId: 'op-1',
+      nombre: 'MOTORLUZ SAS',
+      nit: '901.204.553-7',
+      estado: 'activo',
+      departamento: 'Antioquia',
+      ciudad: 'Medellín',
+      delegados: ['Jorge Iván Vélez'],
+    },
+    {
+      id: 'rs-4',
+      operadorId: 'op-1',
+      nombre: 'PETROORIENTE LTDA',
+      nit: '890.102.994-2',
+      estado: 'inactivo',
+      inactivoPorHerencia: false,
+      departamento: 'Santander',
+      ciudad: 'Bucaramanga',
+      delegados: ['Camilo Vélez Faria'],
+    },
+    {
+      id: 'rs-5',
+      operadorId: 'op-2',
+      nombre: 'Districar LM',
+      nit: '900.778.120-4',
+      estado: 'activo',
+      departamento: 'Antioquia',
+      ciudad: 'La Ceja',
+      delegados: ['Luis Mario Gómez'],
+    },
+    {
+      id: 'rs-6',
+      operadorId: 'op-3',
+      nombre: 'COMBUSTIBLES DEL VALLE SAS',
+      nit: '890.311.402-9',
+      estado: 'inactivo',
+      inactivoPorHerencia: true,
+      departamento: 'Valle del Cauca',
+      ciudad: 'Cali',
+      delegados: ['Hernán Darío Lozano'],
+    },
+    {
+      id: 'rs-7',
+      operadorId: 'op-4',
+      nombre: 'ENERGÍA ANDINA SAS',
+      nit: '901.008.771-5',
+      estado: 'inactivo',
+      inactivoPorHerencia: true,
+      departamento: 'Cundinamarca',
+      ciudad: 'Mosquera',
+      delegados: ['Adriana Morales'],
+    },
+    {
+      id: 'rs-8',
+      operadorId: 'op-5',
+      nombre: 'Estación Sabana Norte',
+      nit: '901.550.319-2',
+      estado: 'activo',
+      departamento: 'Cundinamarca',
+      ciudad: 'Chía',
+      delegados: ['Marcela Prieto'],
+    },
+    {
+      id: 'rs-9',
+      operadorId: 'op-6',
+      nombre: 'CARIBE FUEL SAS',
+      nit: '900.665.118-0',
+      estado: 'activo',
+      departamento: 'Atlántico',
+      ciudad: 'Barranquilla',
+      delegados: ['Roberto Carlos Meza'],
+    },
+    {
+      id: 'rs-10',
+      operadorId: 'op-7',
+      nombre: 'SERVICIOS DEL ORIENTE SAS',
+      nit: '901.998.312-8',
+      estado: 'activo',
+      departamento: 'Antioquia',
+      ciudad: 'Rionegro',
+      delegados: ['Catalina Arango'],
+    },
+    {
+      id: 'rs-11',
+      operadorId: 'op-8',
+      nombre: 'LLANOS COMBUSTIBLES SAS',
+      nit: '901.334.812-6',
+      estado: 'activo',
+      departamento: 'Cundinamarca',
+      ciudad: 'Cota',
+      delegados: ['Juan Torres'],
+    },
+  ],
+  estaciones: [
+    {
+      id: 'eds-1',
+      razonSocialId: 'rs-1',
+      operadorId: 'op-1',
+      nombre: 'PRIMAX MONTEVIDEO SAS',
+      pbl: 'PBL-10201',
+      correo: 'montevideo@districar.co',
+      telefono: '3104558890',
+      direccion: 'Av. Calle 13 # 68D-15',
+      ciudad: 'Bogotá',
+      coordenadas: { lat: 4.6486, lng: -74.1175 },
+      area: 'Zona Centro',
+      areaTm: 'TM Flotas Pesadas',
+      areaComercial: 'B2B Corporativo',
+      gestorCampana: 'Andrés Villamizar',
+      tmLider: 'Natalia Gómez',
+      cantidadVendedores: 18,
+      cantidadCanopies: 3,
+      estado: 'activo',
+      campanasActivas: 2,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[0], PROGRAMAS_DISPONIBLES[1]],
+    },
+    {
+      id: 'eds-2',
+      razonSocialId: 'rs-1',
+      operadorId: 'op-1',
+      nombre: 'PRIMAX EXPO SAS',
+      pbl: 'PBL-10202',
+      correo: 'expo@districar.co',
+      telefono: '3104558891',
+      direccion: 'Cra. 37 # 24-67 Corferias',
+      ciudad: 'Bogotá',
+      coordenadas: { lat: 4.6309, lng: -74.0912 },
+      area: 'Zona Centro',
+      areaTm: 'TM Retail Urbano',
+      areaComercial: 'B2C Combustibles',
+      gestorCampana: 'Laura Mejía',
+      tmLider: 'Natalia Gómez',
+      cantidadVendedores: 12,
+      cantidadCanopies: 2,
+      estado: 'inactivo',
+      inactivoPorHerencia: false,
+      campanasActivas: 0,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[0]],
+    },
+    {
+      id: 'eds-3',
+      razonSocialId: 'rs-1',
+      operadorId: 'op-1',
+      nombre: 'PRIMAX CALLE 80',
+      pbl: 'PBL-10205',
+      correo: 'calle80@districar.co',
+      telefono: '3104558899',
+      direccion: 'Autopista Medellín Km 2.5',
+      ciudad: 'Bogotá',
+      coordenadas: { lat: 4.7125, lng: -74.1281 },
+      area: 'Zona Centro',
+      areaTm: 'TM Corredor Vial',
+      areaComercial: 'Tiendas Listo!',
+      gestorCampana: 'Andrés Villamizar',
+      tmLider: 'Natalia Gómez',
+      cantidadVendedores: 15,
+      cantidadCanopies: 2,
+      estado: 'activo',
+      campanasActivas: 1,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[2]],
+    },
+    {
+      id: 'eds-4',
+      razonSocialId: 'rs-2',
+      operadorId: 'op-1',
+      nombre: 'PRIMAX CHÍA VARIANTE',
+      pbl: 'PBL-10311',
+      correo: 'chia@ramirohernandez.co',
+      telefono: '3126610912',
+      direccion: 'Variante Chía Km 1',
+      ciudad: 'Chía',
+      coordenadas: { lat: 4.8615, lng: -74.0512 },
+      area: 'Zona Centro',
+      areaTm: 'TM Retail Urbano',
+      areaComercial: 'B2C Combustibles',
+      gestorCampana: 'Laura Mejía',
+      tmLider: 'Natalia Gómez',
+      cantidadVendedores: 14,
+      cantidadCanopies: 2,
+      estado: 'activo',
+      campanasActivas: 0,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[0]],
+    },
+    {
+      id: 'eds-5',
+      razonSocialId: 'rs-3',
+      operadorId: 'op-1',
+      nombre: 'EDS ENEBA',
+      pbl: 'PBL-20410',
+      correo: 'eneba@motorluz.co',
+      telefono: '3147721900',
+      direccion: 'Av. El Poblado Cra. 43A # 11-40',
+      ciudad: 'Medellín',
+      coordenadas: { lat: 6.2111, lng: -75.5702 },
+      area: 'Zona Antioquia',
+      areaTm: 'TM Retail Urbano',
+      areaComercial: 'Tiendas Listo!',
+      gestorCampana: 'Camila Restrepo',
+      tmLider: 'Carlos Eduardo Pérez',
+      cantidadVendedores: 16,
+      cantidadCanopies: 2,
+      estado: 'activo',
+      campanasActivas: 1,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[0], PROGRAMAS_DISPONIBLES[2]],
+    },
+    {
+      id: 'eds-6',
+      razonSocialId: 'rs-3',
+      operadorId: 'op-1',
+      nombre: 'EDS PLAYCRAZY',
+      pbl: 'PBL-20411',
+      correo: 'playcrazy@motorluz.co',
+      telefono: '3147721905',
+      direccion: 'Autopista Norte Km 4',
+      ciudad: 'Bello',
+      coordenadas: { lat: 6.3321, lng: -75.5541 },
+      area: 'Zona Antioquia',
+      areaTm: 'TM Corredor Vial',
+      areaComercial: 'B2C Combustibles',
+      gestorCampana: 'Camila Restrepo',
+      tmLider: 'Carlos Eduardo Pérez',
+      cantidadVendedores: 10,
+      cantidadCanopies: 1,
+      estado: 'activo',
+      campanasActivas: 0,
+      programasAfiliados: [],
+    },
+    {
+      id: 'eds-7',
+      razonSocialId: 'rs-5',
+      operadorId: 'op-2',
+      nombre: 'Districar LM',
+      pbl: 'PBL-10452',
+      correo: 'gerencia@districarlm.co',
+      telefono: '3116094412',
+      direccion: 'Vía La Ceja - Rionegro Km 1.5',
+      ciudad: 'La Ceja',
+      coordenadas: { lat: 6.0319, lng: -75.4283 },
+      area: 'Zona Antioquia',
+      areaTm: 'TM Corredor Vial',
+      areaComercial: 'B2C Combustibles',
+      gestorCampana: 'Camila Restrepo',
+      tmLider: 'Carlos Eduardo Pérez',
+      cantidadVendedores: 14,
+      cantidadCanopies: 2,
+      estado: 'activo',
+      campanasActivas: 3,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[0], PROGRAMAS_DISPONIBLES[1]],
+    },
+    {
+      id: 'eds-8',
+      razonSocialId: 'rs-6',
+      operadorId: 'op-3',
+      nombre: 'EDS PASOANCHA SUR',
+      pbl: 'PBL-40118',
+      correo: 'pasoancha@combustiblesvalle.co',
+      telefono: '3159923011',
+      direccion: 'Calle 13 # 80-42',
+      ciudad: 'Cali',
+      coordenadas: { lat: 3.3951, lng: -76.5389 },
+      area: 'Zona Occidente',
+      areaTm: 'TM Retail Urbano',
+      areaComercial: 'B2C Combustibles',
+      gestorCampana: 'Felipe Lozano',
+      tmLider: 'Diana Patricia Ríos',
+      cantidadVendedores: 9,
+      cantidadCanopies: 1,
+      estado: 'inactivo',
+      inactivoPorHerencia: true,
+      campanasActivas: 0,
+      programasAfiliados: [],
+    },
+    {
+      id: 'eds-9',
+      razonSocialId: 'rs-8',
+      operadorId: 'op-5',
+      nombre: 'Estación Sabana Norte',
+      pbl: 'PBL-30990',
+      correo: 'operaciones@sabananorte.co',
+      telefono: '3208841123',
+      direccion: 'Variante Chía - Cajicá Km 3',
+      ciudad: 'Chía',
+      coordenadas: { lat: 4.8722, lng: -74.0421 },
+      area: 'Zona Centro',
+      areaTm: 'TM Retail Urbano',
+      areaComercial: 'Tiendas Listo!',
+      gestorCampana: 'Felipe Lozano',
+      tmLider: 'Diana Patricia Ríos',
+      cantidadVendedores: 11,
+      cantidadCanopies: 2,
+      estado: 'activo',
+      campanasActivas: 0,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[2]],
+    },
+    {
+      id: 'eds-10',
+      razonSocialId: 'rs-9',
+      operadorId: 'op-6',
+      nombre: 'PRIMAX VÍA 40',
+      pbl: 'PBL-50210',
+      correo: 'via40@caribefuel.co',
+      telefono: '3004418821',
+      direccion: 'Vía 40 # 73-120',
+      ciudad: 'Barranquilla',
+      coordenadas: { lat: 11.0085, lng: -74.7915 },
+      area: 'Zona Norte',
+      areaTm: 'TM Flotas Pesadas',
+      areaComercial: 'B2B Corporativo',
+      gestorCampana: 'Andrés Villamizar',
+      tmLider: 'Natalia Gómez',
+      cantidadVendedores: 13,
+      cantidadCanopies: 2,
+      estado: 'activo',
+      campanasActivas: 1,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[1]],
+    },
+    {
+      id: 'eds-11',
+      razonSocialId: 'rs-10',
+      operadorId: 'op-7',
+      nombre: 'PRIMAX LLANOGRANDE',
+      pbl: 'PBL-20890',
+      correo: 'llanogrande@serviciosoriente.co',
+      telefono: '3117803344',
+      direccion: 'Km 5 Vía Don Diego - Rionegro',
+      ciudad: 'Rionegro',
+      coordenadas: { lat: 6.1322, lng: -75.4112 },
+      area: 'Zona Antioquia',
+      areaTm: 'TM Retail Urbano',
+      areaComercial: 'Tiendas Listo!',
+      gestorCampana: 'Camila Restrepo',
+      tmLider: 'Carlos Eduardo Pérez',
+      cantidadVendedores: 17,
+      cantidadCanopies: 3,
+      estado: 'activo',
+      campanasActivas: 0,
+      programasAfiliados: [PROGRAMAS_DISPONIBLES[0], PROGRAMAS_DISPONIBLES[2]],
+    },
+  ],
+  usuarios: [
+    { id: 'u-1', nombre: 'Mariana Ramirez Peña', correo: 'm.ramirez@grupoao.co', telefono: '+57 310 412 8890', rol: 'Representante Legal', razonSocialIds: ['rs-1', 'rs-2'] },
+    { id: 'u-2', nombre: 'Camilo Vélez Faria', correo: 'c.velez@grupoao.co', telefono: '+57 311 509 3341', rol: 'Director Financiero', razonSocialIds: ['rs-1', 'rs-4'] },
+    { id: 'u-3', nombre: 'Jorge Iván Vélez', correo: 'j.velez@motorluz.co', telefono: '+57 314 772 1900', rol: 'Jefe de Operaciones', razonSocialIds: ['rs-3'] },
+    { id: 'u-4', nombre: 'Luis Mario Gómez', correo: 'lm.gomez@districarlm.co', telefono: '+57 311 609 4412', rol: 'Representante Legal', razonSocialIds: ['rs-5'] },
+    { id: 'u-5', nombre: 'Hernán Darío Lozano', correo: 'h.lozano@combustiblesvalle.co', telefono: '+57 315 992 3011', rol: 'Representante Legal', razonSocialIds: ['rs-6'] },
+    { id: 'u-6', nombre: 'Marcela Prieto', correo: 'm.prieto@sabananorte.co', telefono: '+57 320 884 1123', rol: 'Representante Legal', razonSocialIds: ['rs-8'] },
+    { id: 'u-7', nombre: 'Roberto Carlos Meza', correo: 'r.meza@caribefuel.co', telefono: '+57 300 441 8821', rol: 'Representante Legal', razonSocialIds: ['rs-9'] },
+    { id: 'u-8', nombre: 'Ramiro Hernández', correo: 'r.hernandez@ramirohernandez.co', telefono: '+57 312 661 0912', rol: 'Socio Delegado', razonSocialIds: ['rs-2'] },
+    { id: 'u-9', nombre: 'Paula Andrea Soto', correo: 'p.soto@ramirohernandez.co', telefono: '+57 312 661 0955', rol: 'Analista Contable', razonSocialIds: ['rs-2'] },
+    { id: 'u-10', nombre: 'Catalina Arango', correo: 'c.arango@serviciosoriente.co', telefono: '+57 311 780 3344', rol: 'Representante Legal', razonSocialIds: ['rs-10'] },
+    { id: 'u-11', nombre: 'Adriana Morales', correo: 'a.morales@energiaandina.co', telefono: '+57 316 402 8810', rol: 'Representante Legal', razonSocialIds: ['rs-7'] },
+  ],
+}
+
+export const normalizeSearchToken = (val: string): string =>
+  val
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[.\-\s]/g, '')
+    .toLowerCase()
+
+export function getVisibleOperadores(store: OperadoresStore): Operador[] {
+  return store.operadores.filter((o) => o.estado !== 'eliminado')
+}
+
+export function getVisibleRsByOperador(store: OperadoresStore, operadorId: string): RazonSocial[] {
+  return store.razonesSociales.filter((r) => r.operadorId === operadorId && r.estado !== 'eliminado')
+}
+
+export function getAllVisibleRs(store: OperadoresStore): RazonSocial[] {
+  return store.razonesSociales.filter((r) => r.estado !== 'eliminado')
+}
+
+export function getVisibleEdsByRs(store: OperadoresStore, razonSocialId: string): Eds[] {
+  return store.estaciones.filter((e) => e.razonSocialId === razonSocialId && e.estado !== 'eliminado')
+}
+
+export function getVisibleEdsByOperador(store: OperadoresStore, operadorId: string): Eds[] {
+  return store.estaciones.filter((e) => e.operadorId === operadorId && e.estado !== 'eliminado')
+}
+
+export function getUniqueUsersForOperador(store: OperadoresStore, operadorId: string): RelatedUser[] {
+  const rsIds = new Set(getVisibleRsByOperador(store, operadorId).map((r) => r.id))
+  return store.usuarios.filter((u) => u.razonSocialIds.some((id) => rsIds.has(id)))
+}
+
+export function getUsersForRs(store: OperadoresStore, rsId: string): RelatedUser[] {
+  return store.usuarios.filter((u) => u.razonSocialIds.includes(rsId))
+}
+
+export function getUniqueDelegadosForOperador(store: OperadoresStore, operadorId: string): string[] {
+  const set = new Set<string>()
+  const op = store.operadores.find((o) => o.id === operadorId)
+  if (op?.representanteLegal?.trim()) {
+    set.add(op.representanteLegal.trim())
+  }
+  for (const rs of getVisibleRsByOperador(store, operadorId)) {
+    for (const del of rs.delegados) {
+      if (del.trim()) set.add(del.trim())
+    }
+  }
+  return Array.from(set)
+}
+
+export function getLegalRepCandidates(store: OperadoresStore): LegalRepCandidate[] {
+  const byNorm = new Map<string, LegalRepCandidate>()
+  for (const u of store.usuarios) {
+    byNorm.set(normalizeSearchToken(u.nombre), {
+      id: u.id,
+      nombre: u.nombre,
+      correo: u.correo,
+      telefono: u.telefono,
+      rol: u.rol,
+    })
+  }
+  for (const rs of getAllVisibleRs(store)) {
+    for (const del of rs.delegados) {
+      const key = normalizeSearchToken(del)
+      if (key && !byNorm.has(key)) {
+        const slug = key.slice(0, 14) || 'delegado'
+        byNorm.set(key, {
+          id: `cand-${key}`,
+          nombre: del.trim(),
+          correo: `${slug}@zonad-primax.co`,
+          telefono: '+57 310 555 0199',
+          rol: 'Representante Legal',
+        })
+      }
+    }
+  }
+  return Array.from(byNorm.values())
+}
+
+export function resolvePersonProfile(
+  store: OperadoresStore,
+  target: string | RelatedUser,
+): PersonProfile {
+  const targetName = typeof target === 'string' ? target.trim() : target.nombre.trim()
+  const normTarget = normalizeSearchToken(targetName)
+
+  const matchedUser =
+    typeof target !== 'string'
+      ? target
+      : store.usuarios.find((u) => normalizeSearchToken(u.nombre) === normTarget)
+
+  const opsById = new Map(store.operadores.map((o) => [o.id, o]))
+  const visibleRs = getAllVisibleRs(store)
+
+  const isRepLegalOfAnyOp = getVisibleOperadores(store).some(
+    (o) => o.representanteLegal && normalizeSearchToken(o.representanteLegal) === normTarget,
+  )
+
+  const vinculos: PersonProfile['vinculos'] = []
+  for (const rs of visibleRs) {
+    const parentOp = opsById.get(rs.operadorId)
+    const isRepLegal = Boolean(
+      parentOp?.representanteLegal &&
+        normalizeSearchToken(parentOp.representanteLegal) === normTarget,
+    )
+    const isDelegado = rs.delegados.some((d) => normalizeSearchToken(d) === normTarget)
+    const isUsuario = matchedUser ? matchedUser.razonSocialIds.includes(rs.id) : false
+    if (isRepLegal || isDelegado || isUsuario) {
+      vinculos.push({
+        rsId: rs.id,
+        rsNombre: rs.nombre,
+        nit: rs.nit,
+        ciudad: rs.ciudad,
+        operadorNombre: parentOp?.nombre ?? 'Sin operador',
+        relacion: isRepLegal
+          ? 'Representante Legal'
+          : isDelegado && isUsuario
+            ? 'Delegado y Usuario'
+            : isDelegado
+              ? 'Delegado'
+              : 'Usuario vinculado',
+      })
+    }
+  }
+
+  const slugMail =
+    targetName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '.')
+      .replace(/^\.|\.$/g, '') || 'contacto'
+
+  return {
+    id: matchedUser?.id ?? `del-${normTarget}`,
+    nombre: matchedUser?.nombre ?? targetName,
+    correo: matchedUser?.correo ?? `${slugMail}@zonad-primax.co`,
+    telefono: matchedUser?.telefono ?? '+57 310 555 0199',
+    rol: isRepLegalOfAnyOp ? 'Representante Legal' : (matchedUser?.rol ?? 'Delegado de Razón Social'),
+    estado: 'activo',
+    vinculos,
+  }
+}
+
+export function toggleOperadorStatus(store: OperadoresStore, operadorId: string): OperadoresStore {
+  const op = store.operadores.find((o) => o.id === operadorId)
+  if (!op || op.estado === 'eliminado') return store
+
+  const deactivating = op.estado === 'activo'
+  return {
+    ...store,
+    operadores: store.operadores.map((o) =>
+      o.id === operadorId ? { ...o, estado: deactivating ? 'inactivo' : 'activo' } : o,
+    ),
+    razonesSociales: store.razonesSociales.map((r) => {
+      if (r.operadorId !== operadorId || r.estado === 'eliminado') return r
+      if (deactivating) {
+        return r.estado === 'activo' ? { ...r, estado: 'inactivo', inactivoPorHerencia: true } : r
+      }
+      return r.inactivoPorHerencia ? { ...r, estado: 'activo', inactivoPorHerencia: false } : r
+    }),
+    estaciones: store.estaciones.map((e) => {
+      if (e.operadorId !== operadorId || e.estado === 'eliminado') return e
+      if (deactivating) {
+        return e.estado === 'activo' ? { ...e, estado: 'inactivo', inactivoPorHerencia: true } : e
+      }
+      return e.inactivoPorHerencia ? { ...e, estado: 'activo', inactivoPorHerencia: false } : e
+    }),
+  }
+}
+
+export function toggleRazonSocialStatus(store: OperadoresStore, rsId: string): OperadoresStore {
+  const rs = store.razonesSociales.find((r) => r.id === rsId)
+  if (!rs || rs.estado === 'eliminado') return store
+  const parentOp = store.operadores.find((o) => o.id === rs.operadorId)
+  if (rs.estado === 'inactivo' && parentOp?.estado !== 'activo') return store
+
+  const deactivating = rs.estado === 'activo'
+  return {
+    ...store,
+    razonesSociales: store.razonesSociales.map((r) =>
+      r.id === rsId ? { ...r, estado: deactivating ? 'inactivo' : 'activo', inactivoPorHerencia: false } : r,
+    ),
+    estaciones: store.estaciones.map((e) => {
+      if (e.razonSocialId !== rsId || e.estado === 'eliminado') return e
+      if (deactivating) {
+        return e.estado === 'activo' ? { ...e, estado: 'inactivo', inactivoPorHerencia: true } : e
+      }
+      return e.inactivoPorHerencia ? { ...e, estado: 'activo', inactivoPorHerencia: false } : e
+    }),
+  }
+}
+
+export function toggleEdsStatus(store: OperadoresStore, edsId: string): { store: OperadoresStore; error?: string } {
+  const eds = store.estaciones.find((e) => e.id === edsId)
+  if (!eds || eds.estado === 'eliminado') return { store }
+
+  if (eds.estado === 'inactivo') {
+    const rs = store.razonesSociales.find((r) => r.id === eds.razonSocialId)
+    const op = store.operadores.find((o) => o.id === eds.operadorId)
+    if (op?.estado !== 'activo' || rs?.estado !== 'activo') {
+      return {
+        store,
+        error: 'No puedes activar esta EDS mientras su Operador o Razón Social estén inactivos.',
+      }
+    }
+  }
+
+  const deactivating = eds.estado === 'activo'
+  return {
+    store: {
+      ...store,
+      estaciones: store.estaciones.map((e) =>
+        e.id === edsId
+          ? { ...e, estado: deactivating ? 'inactivo' : 'activo', inactivoPorHerencia: false }
+          : e,
+      ),
+    },
+  }
+}
+
+export function checkDeleteBlockReason(
+  store: OperadoresStore,
+  level: 'operador' | 'rs' | 'eds',
+  id: string,
+): string | null {
+  if (level === 'operador') {
+    const edsList = getVisibleEdsByOperador(store, id)
+    const activeCampaigns = edsList.reduce((acc, e) => acc + e.campanasActivas, 0)
+    if (activeCampaigns > 0) {
+      return `Bloqueo activo: Este operador tiene ${activeCampaigns} campaña(s) en curso en sus EDS. Finalízalas o desvincula las estaciones antes de eliminar.`
+    }
+  }
+  if (level === 'rs') {
+    const edsList = getVisibleEdsByRs(store, id)
+    const activeEds = edsList.filter((e) => e.estado === 'activo').length
+    const activeCampaigns = edsList.reduce((acc, e) => acc + e.campanasActivas, 0)
+    if (activeEds > 0 || activeCampaigns > 0) {
+      return `Bloqueo activo: Esta Razón Social posee ${activeEds} EDS activa(s) y ${activeCampaigns} campaña(s) en curso. Reasigna o desactiva las EDS primero.`
+    }
+  }
+  if (level === 'eds') {
+    const eds = store.estaciones.find((e) => e.id === id)
+    if (eds && eds.campanasActivas > 0) {
+      return `Bloqueo activo: La estación tiene ${eds.campanasActivas} campaña(s) activa(s) en ejecución.`
+    }
+  }
+  return null
+}
+
+export function softDeleteEntity(
+  store: OperadoresStore,
+  level: 'operador' | 'rs' | 'eds',
+  id: string,
+): OperadoresStore {
+  if (level === 'operador') {
+    const rsIds = new Set(getVisibleRsByOperador(store, id).map((r) => r.id))
+    return {
+      ...store,
+      operadores: store.operadores.map((o) => (o.id === id ? { ...o, estado: 'eliminado' } : o)),
+      razonesSociales: store.razonesSociales.map((r) => (r.operadorId === id ? { ...r, estado: 'eliminado' } : r)),
+      estaciones: store.estaciones.map((e) => (e.operadorId === id ? { ...e, estado: 'eliminado' } : e)),
+      usuarios: store.usuarios.map((u) => ({
+        ...u,
+        razonSocialIds: u.razonSocialIds.filter((rid) => !rsIds.has(rid)),
+      })),
+    }
+  }
+  if (level === 'rs') {
+    return {
+      ...store,
+      razonesSociales: store.razonesSociales.map((r) => (r.id === id ? { ...r, estado: 'eliminado' } : r)),
+      estaciones: store.estaciones.map((e) => (e.razonSocialId === id ? { ...e, estado: 'eliminado' } : e)),
+      usuarios: store.usuarios.map((u) => ({
+        ...u,
+        razonSocialIds: u.razonSocialIds.filter((rid) => rid !== id),
+      })),
+    }
+  }
+  return {
+    ...store,
+    estaciones: store.estaciones.map((e) => (e.id === id ? { ...e, estado: 'eliminado' } : e)),
+  }
+}
+
+export interface SearchResultsBundle {
+  operadores: Operador[]
+  razonesSociales: { rs: RazonSocial; operador?: Operador }[]
+  estaciones: { eds: Eds; rs?: RazonSocial; operador?: Operador }[]
+}
+
+export function searchGlobalEntities(store: OperadoresStore, rawQuery: string): SearchResultsBundle {
+  const q = normalizeSearchToken(rawQuery)
+  if (!q) return { operadores: [], razonesSociales: [], estaciones: [] }
+
+  const visibleOps = getVisibleOperadores(store)
+  const opsById = new Map(visibleOps.map((o) => [o.id, o]))
+  const visibleRs = store.razonesSociales.filter((r) => r.estado !== 'eliminado' && opsById.has(r.operadorId))
+  const rsById = new Map(visibleRs.map((r) => [r.id, r]))
+  const visibleEds = store.estaciones.filter((e) => e.estado !== 'eliminado' && rsById.has(e.razonSocialId))
+
+  return {
+    operadores: visibleOps.filter((o) => normalizeSearchToken(o.nombre).includes(q)),
+    razonesSociales: visibleRs
+      .filter((r) => normalizeSearchToken(r.nombre).includes(q) || normalizeSearchToken(r.nit).includes(q))
+      .map((rs) => ({ rs, operador: opsById.get(rs.operadorId) })),
+    estaciones: visibleEds
+      .filter((e) => normalizeSearchToken(e.nombre).includes(q) || normalizeSearchToken(e.pbl).includes(q))
+      .map((eds) => ({ eds, rs: rsById.get(eds.razonSocialId), operador: opsById.get(eds.operadorId) })),
+  }
+}
+
+export function runDomainSelfChecks(): void {
+  const uniqueOp1 = getUniqueUsersForOperador(INITIAL_STORE, 'op-1')
+  console.assert(uniqueOp1.length === 5, 'Usuarios únicos de op-1 debe ser 5 sin duplicar usuarios compartidos')
+
+  const afterDeactivate = toggleOperadorStatus(INITIAL_STORE, 'op-1')
+  const afterReactivate = toggleOperadorStatus(afterDeactivate, 'op-1')
+  const manualInactiveEds = afterReactivate.estaciones.find((e) => e.id === 'eds-2')
+  const activeEds = afterReactivate.estaciones.find((e) => e.id === 'eds-1')
+  console.assert(manualInactiveEds?.estado === 'inactivo', 'eds-2 inactiva manual debe mantenerse inactiva tras activar operador')
+  console.assert(activeEds?.estado === 'activo', 'eds-1 heredada debe volver a activa tras activar operador')
+
+  console.assert(compareByType('Alfa', 'Beta', 'asc', 'text') < 0, 'Orden alfabético ascendente válido')
+  console.assert(compareByType(10, 2, 'desc', 'number') < 0, 'Orden numérico mayor a menor válido')
+}

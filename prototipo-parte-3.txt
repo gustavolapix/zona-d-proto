@@ -1,0 +1,2070 @@
+
+
+===== PROTOTYPE FILE: src/features/operadores/components/Primitives.tsx =====
+import {
+  Avatar,
+  Badge,
+  Box,
+  Button,
+  Flex,
+  HStack,
+  HoverCard,
+  IconButton,
+  Image,
+  Portal,
+  Stack,
+  Table,
+  Text,
+} from '@chakra-ui/react'
+import {
+  LuArrowUpDown,
+  LuBuilding2,
+  LuChevronLeft,
+  LuChevronRight,
+  LuEllipsis,
+  LuExternalLink,
+  LuPencil,
+  LuPower,
+  LuTrash2,
+  LuUsers,
+} from 'react-icons/lu'
+import logoZonaD from '../../../assets/logo-zona-d.svg'
+import {
+  AVATAR_TINTS,
+  UI_TOKENS,
+  type EntityStatus,
+  type RelatedUser,
+  type SortDirection,
+} from '../domain'
+import { Tooltip } from '../../../components/ui/tooltip'
+
+export function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
+  const escapeCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`
+  const csv = [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))].join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+export function ZonaDLogo() {
+  return (
+    <Image
+      src={logoZonaD}
+      alt="Zona D"
+      h="28px"
+      w="auto"
+      display="block"
+      userSelect="none"
+      draggable={false}
+    />
+  )
+}
+
+export function EntityCircleIcon({
+  index = 0,
+  uniformBlue = true,
+}: {
+  index?: number
+  uniformBlue?: boolean
+}) {
+  const tint = uniformBlue ? AVATAR_TINTS[0] : AVATAR_TINTS[index % AVATAR_TINTS.length]
+  return (
+    <Flex
+      boxSize="24px"
+      borderRadius="full"
+      bg={tint.bg}
+      color={tint.color}
+      align="center"
+      justify="center"
+      flexShrink={0}
+    >
+      <LuBuilding2 size={13} />
+    </Flex>
+  )
+}
+
+export function StatusPill({
+  estado,
+  inactivoPorHerencia,
+}: {
+  estado: EntityStatus
+  inactivoPorHerencia?: boolean
+}) {
+  if (estado === 'activo') {
+    return (
+      <Badge
+        borderRadius="4px"
+        px="8px"
+        py="2px"
+        h="20px"
+        display="inline-flex"
+        alignItems="center"
+        bg={UI_TOKENS.successBg}
+        color={UI_TOKENS.successText}
+        fontWeight="500"
+        fontSize="11px"
+        lineHeight="1"
+        textTransform="none"
+      >
+        Activo
+      </Badge>
+    )
+  }
+  const badge = (
+    <Badge
+      borderRadius="4px"
+      px="8px"
+      py="2px"
+      h="20px"
+      display="inline-flex"
+      alignItems="center"
+      bg={UI_TOKENS.errorBg}
+      color={UI_TOKENS.errorText}
+      fontWeight="500"
+      fontSize="11px"
+      lineHeight="1"
+      textTransform="none"
+    >
+      Inactivo
+    </Badge>
+  )
+  return inactivoPorHerencia ? <Tooltip content="Inactivo por herencia">{badge}</Tooltip> : badge
+}
+
+export function MetricKpiCard({
+  label,
+  value,
+  highlighted = false,
+  flat = false,
+}: {
+  label: string
+  value: string | number
+  highlighted?: boolean
+  flat?: boolean
+}) {
+  return (
+    <Flex
+      direction="row"
+      align="center"
+      justify="space-between"
+      px="20px"
+      h="86px"
+      borderRadius="16px"
+      background={
+        highlighted
+          ? UI_TOKENS.brandOrangeGradient
+          : flat
+            ? 'transparent'
+            : UI_TOKENS.cardBg
+      }
+      color={highlighted ? 'white' : UI_TOKENS.headingColor}
+      border={highlighted || flat ? 'none' : '1px solid'}
+      borderColor="#F4F4F5"
+      boxShadow={flat ? 'none' : UI_TOKENS.cardShadow}
+      gap={3}
+    >
+      <Text
+        fontSize="14px"
+        fontWeight="500"
+        lineHeight="1.2"
+        color={highlighted ? 'white' : UI_TOKENS.headingColor}
+      >
+        {label}
+      </Text>
+      <Text
+        fontFamily="body"
+        fontSize={{ base: '28px', md: '34px' }}
+        fontWeight="700"
+        lineHeight="1"
+        letterSpacing="-0.02em"
+        style={{ fontVariantNumeric: 'tabular-nums' }}
+        color={highlighted ? 'white' : UI_TOKENS.headingColor}
+      >
+        {typeof value === 'number' ? value.toLocaleString('en-US') : value}
+      </Text>
+    </Flex>
+  )
+}
+
+export function SortableColumnHeader({
+  label,
+  active,
+  direction,
+  onClick,
+  align = 'start',
+  first = false,
+  last = false,
+}: {
+  label: string
+  active: boolean
+  direction?: SortDirection
+  onClick: () => void
+  align?: 'start' | 'end'
+  first?: boolean
+  last?: boolean
+}) {
+  return (
+    <Table.ColumnHeader
+      h="44px"
+      py="0"
+      px="14px"
+      bg="#F4F4F5"
+      borderBottom="none"
+      borderLeftRadius={first ? '8px' : undefined}
+      borderRightRadius={last ? '8px' : undefined}
+      fontSize="12px"
+      fontWeight="500"
+      color={UI_TOKENS.headingColor}
+      cursor="pointer"
+      userSelect="none"
+      textAlign={align}
+      _hover={{ color: UI_TOKENS.textPrimary }}
+      onClick={onClick}
+    >
+      <HStack
+        gap={1}
+        display="inline-flex"
+        align="center"
+        justify={align === 'end' ? 'flex-end' : 'flex-start'}
+      >
+        <Text as="span" fontSize="12px" fontWeight={active ? '600' : '500'}>
+          {label}
+        </Text>
+        <Box
+          as="span"
+          display="inline-flex"
+          opacity={active ? 1 : 0.4}
+          color={active ? UI_TOKENS.brandOrange : UI_TOKENS.textMuted}
+          transform={active && direction === 'desc' ? 'scaleY(-1)' : undefined}
+          transition="opacity 0.15s ease, transform 0.15s ease"
+        >
+          <LuArrowUpDown size={12} />
+        </Box>
+      </HStack>
+    </Table.ColumnHeader>
+  )
+}
+
+export function StatusFilterBar({
+  value,
+  onChange,
+}: {
+  value: 'todos' | 'activo' | 'inactivo'
+  onChange: (next: 'todos' | 'activo' | 'inactivo') => void
+}) {
+  const options: { id: 'todos' | 'activo' | 'inactivo'; label: string }[] = [
+    { id: 'todos', label: 'Todos' },
+    { id: 'activo', label: 'Activo' },
+    { id: 'inactivo', label: 'Inactivo' },
+  ]
+
+  return (
+    <HStack gap={1} align="center" flexWrap="wrap">
+      <Text fontSize="12px" color={UI_TOKENS.textMuted} mr={1.5}>
+        Filtrar por:
+      </Text>
+      {options.map((opt) => {
+        const active = value === opt.id
+        return (
+          <Button
+            key={opt.id}
+            size="xs"
+            h="28px"
+            px={3}
+            borderRadius="full"
+            variant="plain"
+            bg={active ? UI_TOKENS.darkPill : 'transparent'}
+            color={active ? 'white' : UI_TOKENS.textPrimary}
+            fontWeight={active ? '600' : '500'}
+            fontSize="12px"
+            _hover={{
+              bg: active ? UI_TOKENS.darkPillHover : UI_TOKENS.mutedBg,
+            }}
+            onClick={() => onChange(opt.id)}
+          >
+            {opt.label}
+          </Button>
+        )
+      })}
+    </HStack>
+  )
+}
+
+export function RowActionButtons({
+  onEdit,
+  onToggleStatus,
+  onDelete,
+  isActive,
+  align = 'start',
+}: {
+  onEdit: () => void
+  onToggleStatus: () => void
+  onDelete: () => void
+  isActive: boolean
+  align?: 'start' | 'end'
+}) {
+  const btnProps = {
+    size: '2xs' as const,
+    boxSize: '24px',
+    minW: '24px',
+    borderRadius: '6px',
+    bg: UI_TOKENS.mutedBg,
+    color: UI_TOKENS.textPrimary,
+    variant: 'plain' as const,
+  }
+
+  const toggleLabel = isActive ? 'Desactivar' : 'Activar'
+
+  return (
+    <HStack gap="8px" justify={align === 'end' ? 'flex-end' : 'flex-start'}>
+      <Tooltip content="Editar" positioning={{ placement: 'bottom', gutter: 6 }}>
+        <IconButton
+          aria-label="Editar"
+          {...btnProps}
+          _hover={{ bg: '#E4E4E7' }}
+          onClick={onEdit}
+        >
+          <LuPencil size={12} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip
+        content={toggleLabel}
+        positioning={{ placement: 'bottom', gutter: 6 }}
+      >
+        <IconButton
+          aria-label={toggleLabel}
+          {...btnProps}
+          color={isActive ? UI_TOKENS.textPrimary : UI_TOKENS.brandOrange}
+          _hover={{ bg: UI_TOKENS.brandOrangeSoft, color: UI_TOKENS.brandOrange }}
+          onClick={onToggleStatus}
+        >
+          <LuPower size={12} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip content="Eliminar" positioning={{ placement: 'bottom', gutter: 6 }}>
+        <IconButton
+          aria-label="Eliminar"
+          {...btnProps}
+          _hover={{ bg: UI_TOKENS.errorBg, color: UI_TOKENS.errorText }}
+          onClick={onDelete}
+        >
+          <LuTrash2 size={12} />
+        </IconButton>
+      </Tooltip>
+    </HStack>
+  )
+}
+
+export function UsersHoverCell({
+  users,
+  onSelectUser,
+  compact = true,
+}: {
+  users: RelatedUser[]
+  onSelectUser: (user: RelatedUser) => void
+  compact?: boolean
+}) {
+  return (
+    <Box
+      display="inline-block"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <HoverCard.Root
+        openDelay={100}
+        closeDelay={200}
+        positioning={{ placement: 'top', gutter: 8 }}
+      >
+        <HoverCard.Trigger asChild>
+          <Button
+            size="2xs"
+            h="24px"
+            px={compact ? 1 : 2}
+            minW="auto"
+            borderRadius="6px"
+            variant="plain"
+            bg="transparent"
+            color="inherit"
+            fontWeight="400"
+            fontSize="13px"
+            gap={1.5}
+            _hover={{
+              bg: UI_TOKENS.mutedBg,
+              color: UI_TOKENS.brandOrange,
+            }}
+          >
+            {!compact && <LuUsers size={13} color={UI_TOKENS.textMuted} />}
+            <Text as="span" fontSize="13px" style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {users.length}
+            </Text>
+          </Button>
+        </HoverCard.Trigger>
+
+        <Portal>
+          <HoverCard.Positioner zIndex={1850}>
+            <HoverCard.Content
+              w="300px"
+              p={3}
+              bg="white"
+              borderRadius="14px"
+              border="1px solid"
+              borderColor={UI_TOKENS.border}
+              boxShadow="0 10px 28px rgba(24, 24, 27, 0.10)"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <HoverCard.Arrow>
+                <HoverCard.ArrowTip bg="white" borderColor={UI_TOKENS.border} />
+              </HoverCard.Arrow>
+
+              <Text fontWeight="600" fontSize="11px" color={UI_TOKENS.textMuted} mb={2} px={1}>
+                Usuarios relacionados ({users.length})
+              </Text>
+
+              {users.length === 0 ? (
+                <Text py={2} px={1} fontSize="12px" color={UI_TOKENS.textMuted}>
+                  Sin usuarios vinculados.
+                </Text>
+              ) : (
+                <Stack gap={1} maxH="220px" overflowY="auto">
+                  {users.map((u) => (
+                    <Flex
+                      key={u.id}
+                      p={1.5}
+                      borderRadius="8px"
+                      align="center"
+                      justify="space-between"
+                      gap={2}
+                      cursor="pointer"
+                      _hover={{ bg: UI_TOKENS.mutedBg }}
+                      onClick={() => onSelectUser(u)}
+                    >
+                      <HStack gap={2} minW={0}>
+                        <Avatar.Root size="2xs">
+                          <Avatar.Fallback
+                            name={u.nombre}
+                            bg={UI_TOKENS.brandOrangeSoft}
+                            color={UI_TOKENS.brandOrange}
+                            fontWeight="600"
+                          />
+                        </Avatar.Root>
+                        <Box minW={0}>
+                          <Text fontWeight="500" fontSize="12px" color={UI_TOKENS.textPrimary} truncate>
+                            {u.nombre}
+                          </Text>
+                          <Text fontSize="10px" color={UI_TOKENS.textMuted} truncate>
+                            {u.rol}
+                          </Text>
+                        </Box>
+                      </HStack>
+                      <LuExternalLink size={11} color={UI_TOKENS.textSubtle} />
+                    </Flex>
+                  ))}
+                </Stack>
+              )}
+            </HoverCard.Content>
+          </HoverCard.Positioner>
+        </Portal>
+      </HoverCard.Root>
+    </Box>
+  )
+}
+
+export function TablePaginationFooter({
+  totalItems,
+  pageSize,
+  currentPage,
+  onPageChange,
+  outlinedInactive = false,
+}: {
+  totalItems: number
+  pageSize: number
+  currentPage: number
+  onPageChange: (page: number) => void
+  outlinedInactive?: boolean
+}) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const shownCount = Math.min(totalItems, safePage * pageSize) - (safePage - 1) * pageSize
+
+  const buildPages = (): (number | 'dots')[] => {
+    if (totalPages <= 5) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1)
+    }
+    if (safePage <= 3) return [1, 2, 3, 'dots', totalPages]
+    if (safePage >= totalPages - 2) return [1, 'dots', totalPages - 2, totalPages - 1, totalPages]
+    return [1, 'dots', safePage, 'dots', totalPages]
+  }
+
+  return (
+    <Flex
+      pt={4}
+      mt={1}
+      justify="space-between"
+      align="center"
+      gap={3}
+      flexWrap="wrap"
+    >
+      <Text fontSize="12px" color={UI_TOKENS.textSubtle} fontWeight="400">
+        Mostrando {totalItems === 0 ? 0 : shownCount} - {totalItems}
+      </Text>
+
+      <HStack gap={1.5}>
+        <IconButton
+          aria-label="Página anterior"
+          size="xs"
+          boxSize="32px"
+          borderRadius="full"
+          variant="plain"
+          color={UI_TOKENS.textPrimary}
+          disabled={safePage <= 1}
+          _hover={{ bg: UI_TOKENS.mutedBg }}
+          onClick={() => onPageChange(Math.max(1, safePage - 1))}
+        >
+          <LuChevronLeft size={14} />
+        </IconButton>
+
+        {buildPages().map((item, idx) =>
+          item === 'dots' ? (
+            <Flex
+              key={`dots-${idx}`}
+              boxSize="32px"
+              borderRadius="full"
+              border={outlinedInactive ? '1px solid' : 'none'}
+              borderColor={UI_TOKENS.border}
+              align="center"
+              justify="center"
+              color={UI_TOKENS.textPrimary}
+            >
+              <LuEllipsis size={13} />
+            </Flex>
+          ) : (
+            <Button
+              key={item}
+              size="xs"
+              boxSize="32px"
+              minW="32px"
+              p={0}
+              borderRadius="full"
+              variant="plain"
+              bg={safePage === item ? UI_TOKENS.brandOrange : outlinedInactive ? 'white' : 'transparent'}
+              color={safePage === item ? 'white' : UI_TOKENS.textPrimary}
+              border={
+                safePage === item
+                  ? 'none'
+                  : outlinedInactive
+                    ? '1px solid'
+                    : 'none'
+              }
+              borderColor={UI_TOKENS.border}
+              fontWeight={safePage === item ? '600' : '500'}
+              fontSize="12px"
+              _hover={{
+                bg: safePage === item ? UI_TOKENS.brandOrangeHover : UI_TOKENS.mutedBg,
+              }}
+              onClick={() => onPageChange(item)}
+            >
+              {item}
+            </Button>
+          ),
+        )}
+
+        <IconButton
+          aria-label="Página siguiente"
+          size="xs"
+          boxSize="32px"
+          borderRadius="full"
+          variant="plain"
+          color={UI_TOKENS.textPrimary}
+          disabled={safePage >= totalPages}
+          _hover={{ bg: UI_TOKENS.mutedBg }}
+          onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
+        >
+          <LuChevronRight size={14} />
+        </IconButton>
+      </HStack>
+    </Flex>
+  )
+}
+
+export function DelegatePill({
+  name,
+  onClick,
+}: {
+  name: string
+  onClick?: (name: string) => void
+}) {
+  return (
+    <Button
+      size="2xs"
+      h="22px"
+      px="10px"
+      borderRadius="full"
+      variant="plain"
+      bg={UI_TOKENS.mutedBg}
+      color={UI_TOKENS.headingColor}
+      fontSize="11px"
+      fontWeight="500"
+      _hover={{
+        bg: '#E4E4E7',
+        color: UI_TOKENS.textPrimary,
+      }}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick?.(name)
+      }}
+    >
+      {name}
+    </Button>
+  )
+}
+
+
+===== PROTOTYPE FILE: src/features/operadores/components/Sidebars.tsx =====
+import { useState } from 'react'
+import {
+  Box,
+  Button,
+  Drawer,
+  EmptyState,
+  Flex,
+  Grid,
+  HStack,
+  IconButton,
+  Menu,
+  Portal,
+  SimpleGrid,
+  Stack,
+  Table,
+  Text,
+} from '@chakra-ui/react'
+import {
+  LuArrowLeft,
+  LuBuilding2,
+  LuCircleUser,
+  LuCrown,
+  LuEllipsisVertical,
+  LuExternalLink,
+  LuFlag,
+  LuFuel,
+  LuIdCard,
+  LuPencil,
+  LuPlus,
+  LuPower,
+  LuTrash2,
+  LuUpload,
+} from 'react-icons/lu'
+import {
+  UI_TOKENS,
+  compareByType,
+  getUniqueDelegadosForOperador,
+  getUniqueUsersForOperador,
+  getUsersForRs,
+  getVisibleEdsByOperador,
+  getVisibleEdsByRs,
+  getVisibleRsByOperador,
+  nextSortState,
+  type Eds,
+  type Operador,
+  type OperadoresStore,
+  type RazonSocial,
+  type RelatedUser,
+  type SortDirection,
+} from '../domain'
+import {
+  DelegatePill,
+  EntityCircleIcon,
+  MetricKpiCard,
+  RowActionButtons,
+  SortableColumnHeader,
+  StatusFilterBar,
+  StatusPill,
+  TablePaginationFooter,
+  UsersHoverCell,
+  downloadCsv,
+} from './Primitives'
+import { SearchInputPill } from './TopBarAndSearch'
+
+const SIDEBAR_PAGE_SIZE = 8
+
+type RsSortKey = 'nombre' | 'nit' | 'eds' | 'usuarios' | 'departamento' | 'ciudad' | 'estado'
+type EdsSortKey = 'nombre' | 'pbl' | 'area' | 'areaComercial' | 'gestorCampana' | 'areaTm' | 'estado'
+
+function ActionsEllipsisMenu({
+  items,
+}: {
+  items: {
+    id: string
+    label: string
+    icon: React.ReactNode
+    danger?: boolean
+    onClick: () => void
+  }[]
+}) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger asChild>
+        <IconButton
+          aria-label="Más acciones"
+          borderRadius="full"
+          boxSize="28px"
+          minW="28px"
+          variant="plain"
+          bg="transparent"
+          color={UI_TOKENS.headingColor}
+          _hover={{ bg: UI_TOKENS.mutedBg }}
+        >
+          <LuEllipsisVertical size={16} />
+        </IconButton>
+      </Menu.Trigger>
+      <Portal>
+        <Menu.Positioner zIndex={1750}>
+          <Menu.Content
+            borderRadius="14px"
+            p={1.5}
+            bg="white"
+            border="1px solid"
+            borderColor={UI_TOKENS.border}
+            boxShadow="0 10px 28px rgba(24,24,27,0.10)"
+          >
+            {items.map((item) => (
+              <Menu.Item
+                key={item.id}
+                value={item.id}
+                borderRadius="8px"
+                fontSize="13px"
+                color={item.danger ? UI_TOKENS.errorText : UI_TOKENS.textPrimary}
+                fontWeight="500"
+                onClick={item.onClick}
+              >
+                {item.icon}
+                {item.label}
+              </Menu.Item>
+            ))}
+          </Menu.Content>
+        </Menu.Positioner>
+      </Portal>
+    </Menu.Root>
+  )
+}
+
+interface OperativeSidebarProps {
+  open: boolean
+  operador: Operador | null
+  selectedRsId: string | null
+  selectedEdsId: string | null
+  store: OperadoresStore
+  onClose: () => void
+  onSelectRs: (rsId: string | null) => void
+  onSelectEds: (edsId: string | null) => void
+  onOpenGlobalSearch: () => void
+  onOpenPersonProfile: (target: string | RelatedUser) => void
+  onEditOperador: (op: Operador) => void
+  onEditUnifiedEntity: (op: Operador, rs: RazonSocial, eds: Eds) => void
+  onCreateRs: (operadorId: string) => void
+  onEditRs: (rs: RazonSocial) => void
+  onToggleRsStatus: (rs: RazonSocial) => void
+  onDeleteRs: (rs: RazonSocial) => void
+  onCreateEds: (operadorId: string, rsId: string) => void
+  onEditEds: (eds: Eds) => void
+  onToggleEdsStatus: (eds: Eds) => void
+  onDeleteEds: (eds: Eds) => void
+  onToggleOperadorStatus: (op: Operador) => void
+  onDeleteOperador: (op: Operador) => void
+  onAffiliateProgram: (eds: Eds) => void
+}
+
+export function OperativeSidebar({
+  open,
+  operador,
+  selectedRsId,
+  selectedEdsId,
+  store,
+  onClose,
+  onSelectRs,
+  onSelectEds,
+  onOpenGlobalSearch,
+  onOpenPersonProfile,
+  onEditOperador,
+  onEditUnifiedEntity,
+  onCreateRs,
+  onEditRs,
+  onToggleRsStatus,
+  onDeleteRs,
+  onCreateEds,
+  onEditEds,
+  onToggleEdsStatus,
+  onDeleteEds,
+  onToggleOperadorStatus,
+  onDeleteOperador,
+  onAffiliateProgram,
+}: OperativeSidebarProps) {
+  const [rsStatusFilter, setRsStatusFilter] = useState<'todos' | 'activo' | 'inactivo'>('todos')
+  const [edsStatusFilter, setEdsStatusFilter] = useState<'todos' | 'activo' | 'inactivo'>('todos')
+  const [rsPage, setRsPage] = useState(1)
+  const [edsPage, setEdsPage] = useState(1)
+  const [rsSort, setRsSort] = useState<{ key: RsSortKey; dir: SortDirection } | null>(null)
+  const [edsSort, setEdsSort] = useState<{ key: EdsSortKey; dir: SortDirection } | null>(null)
+
+  const rsList = operador ? getVisibleRsByOperador(store, operador.id) : []
+  const allOpEds = operador ? getVisibleEdsByOperador(store, operador.id) : []
+  const opUniqueUsers = operador ? getUniqueUsersForOperador(store, operador.id) : []
+  const opDelegados = operador ? getUniqueDelegadosForOperador(store, operador.id) : []
+  const delegadoPrincipal = operador?.representanteLegal || opDelegados[0] || ''
+
+  const activeRs = selectedRsId
+    ? rsList.find((r) => r.id === selectedRsId) ?? null
+    : operador?.vistaUnificada
+      ? rsList[0] ?? null
+      : null
+
+  const activeEds = selectedEdsId
+    ? store.estaciones.find((e) => e.id === selectedEdsId && e.estado !== 'eliminado') ?? null
+    : null
+
+  const edsForActiveRs = activeRs ? getVisibleEdsByRs(store, activeRs.id) : []
+
+  const resetPaging = () => {
+    setRsPage(1)
+    setEdsPage(1)
+  }
+
+  const handleStepBack = () => {
+    resetPaging()
+    if (operador?.vistaUnificada) {
+      onClose()
+      return
+    }
+    if (activeEds) {
+      onSelectEds(null)
+      return
+    }
+    if (activeRs) {
+      onSelectRs(null)
+      return
+    }
+    onClose()
+  }
+
+  const handlePrimaryCta = () => {
+    if (!operador) return
+    if (operador.vistaUnificada && activeRs) {
+      onCreateEds(operador.id, activeRs.id)
+      return
+    }
+    if (activeRs && !activeEds) {
+      onCreateEds(operador.id, activeRs.id)
+      return
+    }
+    onCreateRs(operador.id)
+  }
+
+  const primaryCtaLabel =
+    operador?.vistaUnificada
+      ? 'Añadir estación'
+      : activeRs && !activeEds
+        ? 'Añadir estación'
+        : 'Crear razón social'
+
+  const filteredRs = rsList.filter((r) => {
+    if (rsStatusFilter !== 'todos' && r.estado !== rsStatusFilter) return false
+    return true
+  })
+
+  const sortedRs = rsSort
+    ? [...filteredRs].sort((a, b) => {
+        switch (rsSort.key) {
+          case 'nombre':
+            return compareByType(a.nombre, b.nombre, rsSort.dir, 'text')
+          case 'nit':
+            return compareByType(a.nit, b.nit, rsSort.dir, 'number')
+          case 'eds':
+            return compareByType(
+              getVisibleEdsByRs(store, a.id).length,
+              getVisibleEdsByRs(store, b.id).length,
+              rsSort.dir,
+              'number',
+            )
+          case 'usuarios':
+            return compareByType(
+              getUsersForRs(store, a.id).length,
+              getUsersForRs(store, b.id).length,
+              rsSort.dir,
+              'number',
+            )
+          case 'departamento':
+            return compareByType(a.departamento, b.departamento, rsSort.dir, 'text')
+          case 'ciudad':
+            return compareByType(a.ciudad, b.ciudad, rsSort.dir, 'text')
+          case 'estado':
+            return compareByType(a.estado, b.estado, rsSort.dir, 'text')
+        }
+      })
+    : filteredRs
+
+  const paginatedRs = sortedRs.slice((rsPage - 1) * SIDEBAR_PAGE_SIZE, rsPage * SIDEBAR_PAGE_SIZE)
+
+  const filteredEds = edsForActiveRs.filter((e) => {
+    if (edsStatusFilter !== 'todos' && e.estado !== edsStatusFilter) return false
+    return true
+  })
+
+  const sortedEds = edsSort
+    ? [...filteredEds].sort((a, b) => {
+        switch (edsSort.key) {
+          case 'nombre':
+            return compareByType(a.nombre, b.nombre, edsSort.dir, 'text')
+          case 'pbl':
+            return compareByType(a.pbl, b.pbl, edsSort.dir, 'number')
+          case 'area':
+            return compareByType(a.area, b.area, edsSort.dir, 'text')
+          case 'areaComercial':
+            return compareByType(a.areaComercial, b.areaComercial, edsSort.dir, 'text')
+          case 'gestorCampana':
+            return compareByType(a.gestorCampana, b.gestorCampana, edsSort.dir, 'text')
+          case 'areaTm':
+            return compareByType(a.areaTm, b.areaTm, edsSort.dir, 'text')
+          case 'estado':
+            return compareByType(a.estado, b.estado, edsSort.dir, 'text')
+        }
+      })
+    : filteredEds
+
+  const paginatedEds = sortedEds.slice(
+    (edsPage - 1) * SIDEBAR_PAGE_SIZE,
+    edsPage * SIDEBAR_PAGE_SIZE,
+  )
+
+  const triggerRsSort = (key: RsSortKey, kind: 'text' | 'number') => {
+    setRsSort((prev) => nextSortState(prev, key, kind))
+    setRsPage(1)
+  }
+
+  const triggerEdsSort = (key: EdsSortKey, kind: 'text' | 'number') => {
+    setEdsSort((prev) => nextSortState(prev, key, kind))
+    setEdsPage(1)
+  }
+
+  const handlePanelExport = () => {
+    if (!operador) return
+    if (activeRs && !operador.vistaUnificada) {
+      downloadCsv(
+        `eds-${activeRs.nombre.toLowerCase().replace(/\s+/g, '-')}.csv`,
+        ['EDS', 'PBL', 'Área', 'Área Comercial', 'TM', 'Área del TM', 'Estado'],
+        sortedEds.map((e) => [
+          e.nombre,
+          e.pbl,
+          e.area,
+          e.areaComercial,
+          e.gestorCampana,
+          e.areaTm,
+          e.estado,
+        ]),
+      )
+      return
+    }
+    downloadCsv(
+      `razones-sociales-${operador.nombre.toLowerCase().replace(/\s+/g, '-')}.csv`,
+      ['Razón Social', 'NIT', 'Estaciones (EDS)', 'Usuarios', 'Departamento', 'Ciudad', 'Estado'],
+      sortedRs.map((r) => [
+        r.nombre,
+        r.nit,
+        getVisibleEdsByRs(store, r.id).length,
+        getUsersForRs(store, r.id).length,
+        r.departamento,
+        r.ciudad,
+        r.estado,
+      ]),
+    )
+  }
+
+  return (
+    <Drawer.Root
+      open={open && Boolean(operador)}
+      onOpenChange={(e) => {
+        if (!e.open) onClose()
+      }}
+      placement="end"
+    >
+      <Portal>
+        <Drawer.Backdrop bg="rgba(24, 24, 27, 0.24)" backdropFilter="blur(6px)" />
+        <Drawer.Positioner p="20px">
+          <Drawer.Content
+            maxW="calc(100vw - 40px)"
+            w="calc(100vw - 40px)"
+            h="calc(100dvh - 40px)"
+            maxH="calc(100dvh - 40px)"
+            borderRadius="24px"
+            border="1px solid"
+            borderColor="rgba(255, 255, 255, 0.7)"
+            boxShadow="0 20px 50px rgba(24, 24, 27, 0.14)"
+            bg="#FAFAFA"
+            backgroundImage="radial-gradient(circle at 0% 100%, rgba(255, 105, 0, 0.08) 0%, rgba(255, 105, 0, 0) 38%), radial-gradient(circle at 100% 100%, rgba(255, 105, 0, 0.08) 0%, rgba(255, 105, 0, 0) 38%)"
+          >
+            {operador && (
+              <Drawer.Body p="20px" overflowY="auto">
+                {/* Barra superior contextual (36px de alto, exacta a Detalle Operador_2.png) */}
+                <Flex
+                  justify="space-between"
+                  align="center"
+                  gap={4}
+                  flexWrap="wrap"
+                  mb="20px"
+                >
+                  <HStack gap="12px" flexWrap="wrap">
+                    <IconButton
+                      aria-label="Volver"
+                      borderRadius="full"
+                      boxSize="36px"
+                      minW="36px"
+                      bg="white"
+                      color={UI_TOKENS.textPrimary}
+                      variant="plain"
+                      boxShadow={UI_TOKENS.cardShadow}
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                      _hover={{ bg: UI_TOKENS.mutedBg }}
+                      onClick={handleStepBack}
+                    >
+                      <LuArrowLeft size={16} />
+                    </IconButton>
+
+                    <HStack gap={2} fontSize="14px" flexWrap="wrap">
+                      <Text
+                        cursor={!operador.vistaUnificada && (activeRs || activeEds) ? 'pointer' : 'default'}
+                        fontWeight={!activeRs && !activeEds ? '700' : '500'}
+                        color={!activeRs && !activeEds ? UI_TOKENS.headingColor : UI_TOKENS.textMuted}
+                        _hover={
+                          !operador.vistaUnificada && (activeRs || activeEds)
+                            ? { color: UI_TOKENS.textPrimary }
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (!operador.vistaUnificada && (activeRs || activeEds)) {
+                            resetPaging()
+                            onSelectRs(null)
+                          }
+                        }}
+                      >
+                        {operador.nombre}
+                      </Text>
+
+                      {!operador.vistaUnificada && activeRs && (
+                        <>
+                          <Text color={UI_TOKENS.textSubtle}>›</Text>
+                          <Text
+                            cursor={activeEds ? 'pointer' : 'default'}
+                            fontWeight={!activeEds ? '700' : '500'}
+                            color={!activeEds ? UI_TOKENS.headingColor : UI_TOKENS.textMuted}
+                            onClick={() => {
+                              if (activeEds) {
+                                resetPaging()
+                                onSelectEds(null)
+                              }
+                            }}
+                          >
+                            {activeRs.nombre}
+                          </Text>
+                        </>
+                      )}
+
+                      {!operador.vistaUnificada && activeEds && (
+                        <>
+                          <Text color={UI_TOKENS.textSubtle}>›</Text>
+                          <Text fontWeight="700" color={UI_TOKENS.headingColor}>
+                            {activeEds.nombre}
+                          </Text>
+                        </>
+                      )}
+                    </HStack>
+                  </HStack>
+
+                  <HStack gap="14px" flexWrap="wrap">
+                    <SearchInputPill
+                      readOnly
+                      placeholder="Buscar operador, razón social o EDS"
+                      onClick={onOpenGlobalSearch}
+                      width={{ base: '240px', md: '340px', xl: '406px' }}
+                    />
+
+                    {!activeEds && (
+                      <Button
+                        size="xs"
+                        h="36px"
+                        px={2.5}
+                        borderRadius="full"
+                        variant="plain"
+                        bg="transparent"
+                        color={UI_TOKENS.textPrimary}
+                        fontWeight="500"
+                        fontSize="12px"
+                        gap={1.5}
+                        _hover={{ bg: 'rgba(24, 24, 27, 0.04)' }}
+                        onClick={handlePanelExport}
+                      >
+                        <LuUpload size={14} />
+                        Exportar
+                      </Button>
+                    )}
+
+                    {!activeEds && (
+                      <Button
+                        size="sm"
+                        h="36px"
+                        px="16px"
+                        borderRadius="full"
+                        bg={UI_TOKENS.brandOrange}
+                        color="white"
+                        fontWeight="600"
+                        fontSize="12px"
+                        gap={1.5}
+                        _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                        onClick={handlePrimaryCta}
+                      >
+                        <LuPlus size={14} />
+                        {primaryCtaLabel}
+                      </Button>
+                    )}
+                  </HStack>
+                </Flex>
+
+                {/* MODO 1: ESTRUCTURA UNIFICADA */}
+                {operador.vistaUnificada && activeRs && edsForActiveRs[0] ? (
+                  <UnifiedEntityDetailView
+                    operador={operador}
+                    rs={activeRs}
+                    eds={edsForActiveRs[0]}
+                    uniqueUsers={opUniqueUsers}
+                    onOpenPersonProfile={onOpenPersonProfile}
+                    onEdit={() => onEditUnifiedEntity(operador, activeRs, edsForActiveRs[0])}
+                    onToggleStatus={() => onToggleOperadorStatus(operador)}
+                    onDelete={() => onDeleteOperador(operador)}
+                    onAddRs={() => onCreateRs(operador.id)}
+                    onAddEds={() => onCreateEds(operador.id, activeRs.id)}
+                    onAffiliateProgram={() => onAffiliateProgram(edsForActiveRs[0])}
+                  />
+                ) : activeEds && activeRs ? (
+                  /* MODO 2: DETALLE DE ESTACIÓN (EDS) */
+                  <EdsDetailView
+                    operador={operador}
+                    rs={activeRs}
+                    eds={activeEds}
+                    onEdit={() => onEditEds(activeEds)}
+                    onToggleStatus={() => onToggleEdsStatus(activeEds)}
+                    onDelete={() => onDeleteEds(activeEds)}
+                    onAffiliateProgram={() => onAffiliateProgram(activeEds)}
+                  />
+                ) : activeRs ? (
+                  /* MODO 3: DETALLE DE RAZÓN SOCIAL (Misma tarjeta resumen unificada + tabla compacta) */
+                  <Stack gap="20px">
+                    <Box
+                      bg="white"
+                      px="24px"
+                      py="20px"
+                      borderRadius="20px"
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                      boxShadow={UI_TOKENS.cardShadow}
+                    >
+                      <Grid
+                        templateColumns={{ base: '1fr', xl: '1.25fr 1fr 0.85fr' }}
+                        gap="20px"
+                        alignItems="center"
+                      >
+                        <Box>
+                          <Flex align="center" justify="space-between" gap={2} pr={2}>
+                            <Text
+                              fontFamily="body"
+                              fontSize="22px"
+                              fontWeight="700"
+                              color={UI_TOKENS.headingColor}
+                              letterSpacing="-0.02em"
+                              lineHeight="1.2"
+                            >
+                              {activeRs.nombre}
+                            </Text>
+
+                            <ActionsEllipsisMenu
+                              items={[
+                                {
+                                  id: 'add-eds',
+                                  label: 'Añadir estación (EDS)',
+                                  icon: <LuPlus />,
+                                  onClick: () => onCreateEds(operador.id, activeRs.id),
+                                },
+                                {
+                                  id: 'edit-rs',
+                                  label: 'Editar razón social',
+                                  icon: <LuPencil />,
+                                  onClick: () => onEditRs(activeRs),
+                                },
+                                {
+                                  id: 'toggle-rs',
+                                  label: activeRs.estado === 'activo' ? 'Desactivar razón social' : 'Activar razón social',
+                                  icon: <LuPower />,
+                                  onClick: () => onToggleRsStatus(activeRs),
+                                },
+                                {
+                                  id: 'delete-rs',
+                                  label: 'Eliminar razón social',
+                                  icon: <LuTrash2 />,
+                                  danger: true,
+                                  onClick: () => onDeleteRs(activeRs),
+                                },
+                              ]}
+                            />
+                          </Flex>
+
+                          <HStack gap={5} mt={3} flexWrap="wrap" fontSize="12px">
+                            <HStack gap={1.5}>
+                              <LuFlag size={15} color={UI_TOKENS.brandOrange} />
+                              <Text color={UI_TOKENS.textMuted}>Estado</Text>
+                              <Text color={UI_TOKENS.textSubtle}>·</Text>
+                              <StatusPill
+                                estado={activeRs.estado}
+                                inactivoPorHerencia={activeRs.inactivoPorHerencia}
+                              />
+                            </HStack>
+
+                            <HStack gap={1.5}>
+                              <LuIdCard size={15} color={UI_TOKENS.brandOrange} />
+                              <Text color={UI_TOKENS.textMuted}>NIT</Text>
+                              <Text color={UI_TOKENS.textSubtle}>·</Text>
+                              <Text fontWeight="500" color={UI_TOKENS.headingColor}>{activeRs.nit}</Text>
+                            </HStack>
+                          </HStack>
+
+                          <HStack gap={1.5} mt={2.5} flexWrap="wrap" fontSize="12px">
+                            <LuCrown size={15} color={UI_TOKENS.brandOrange} />
+                            <Text color={UI_TOKENS.textMuted}>Delegados</Text>
+                            <Text color={UI_TOKENS.textSubtle}>·</Text>
+                            {activeRs.delegados.length > 0 ? (
+                              activeRs.delegados.map((del) => (
+                                <DelegatePill
+                                  key={del}
+                                  name={del}
+                                  onClick={(name) => onOpenPersonProfile(name)}
+                                />
+                              ))
+                            ) : (
+                              <Text fontSize="11px" color={UI_TOKENS.textMuted}>Sin delegados</Text>
+                            )}
+                          </HStack>
+                        </Box>
+
+                        <MetricKpiCard
+                          highlighted
+                          label="Total de Razones Sociales"
+                          value={rsList.length}
+                        />
+
+                        <MetricKpiCard
+                          flat
+                          label="Total de EDS"
+                          value={edsForActiveRs.length}
+                        />
+                      </Grid>
+                    </Box>
+
+                    {/* Tarjeta Tabla EDS compacta */}
+                    <Box
+                      bg="white"
+                      px="18px"
+                      py="16px"
+                      borderRadius="20px"
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                      boxShadow={UI_TOKENS.cardShadow}
+                    >
+                      <Flex justify="space-between" align="center" mb="14px" px="4px" gap={3} flexWrap="wrap">
+                        <Text fontFamily="body" fontSize="16px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                          Estaciones de servicio (EDS)
+                        </Text>
+                        <StatusFilterBar
+                          value={edsStatusFilter}
+                          onChange={(v) => {
+                            setEdsStatusFilter(v)
+                            setEdsPage(1)
+                          }}
+                        />
+                      </Flex>
+
+                      {edsForActiveRs.length === 0 ? (
+                        <EmptyState.Root>
+                          <EmptyState.Content py={8}>
+                            <EmptyState.Indicator>
+                              <LuFuel size={28} color={UI_TOKENS.brandOrange} />
+                            </EmptyState.Indicator>
+                            <EmptyState.Title fontSize="15px">Sin estaciones asignadas</EmptyState.Title>
+                            <EmptyState.Description fontSize="13px">
+                              Aún no hay estaciones vinculadas a esta razón social.
+                            </EmptyState.Description>
+                            <Button
+                              mt={2}
+                              size="sm"
+                              h="34px"
+                              px={4}
+                              fontSize="12px"
+                              borderRadius="full"
+                              bg={UI_TOKENS.brandOrange}
+                              color="white"
+                              _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                              onClick={() => onCreateEds(operador.id, activeRs.id)}
+                            >
+                              <LuPlus size={14} />
+                              Añadir estación
+                            </Button>
+                          </EmptyState.Content>
+                        </EmptyState.Root>
+                      ) : (
+                        <>
+                          <Table.ScrollArea>
+                            <Table.Root size="sm">
+                              <Table.Header>
+                                <Table.Row bg="transparent">
+                                  <SortableColumnHeader
+                                    first
+                                    label="EDS"
+                                    active={edsSort?.key === 'nombre'}
+                                    direction={edsSort?.dir}
+                                    onClick={() => triggerEdsSort('nombre', 'text')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="PBL"
+                                    active={edsSort?.key === 'pbl'}
+                                    direction={edsSort?.dir}
+                                    onClick={() => triggerEdsSort('pbl', 'number')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Área"
+                                    active={edsSort?.key === 'area'}
+                                    direction={edsSort?.dir}
+                                    onClick={() => triggerEdsSort('area', 'text')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Área Comercial"
+                                    active={edsSort?.key === 'areaComercial'}
+                                    direction={edsSort?.dir}
+                                    onClick={() => triggerEdsSort('areaComercial', 'text')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="TM"
+                                    active={edsSort?.key === 'gestorCampana'}
+                                    direction={edsSort?.dir}
+                                    onClick={() => triggerEdsSort('gestorCampana', 'text')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Área del TM"
+                                    active={edsSort?.key === 'areaTm'}
+                                    direction={edsSort?.dir}
+                                    onClick={() => triggerEdsSort('areaTm', 'text')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Estado"
+                                    active={edsSort?.key === 'estado'}
+                                    direction={edsSort?.dir}
+                                    onClick={() => triggerEdsSort('estado', 'text')}
+                                  />
+                                  <Table.ColumnHeader
+                                    h="44px"
+                                    py="0"
+                                    px="14px"
+                                    bg="#F4F4F5"
+                                    borderBottom="none"
+                                    borderRightRadius="8px"
+                                    color={UI_TOKENS.headingColor}
+                                    fontWeight="500"
+                                    fontSize="12px"
+                                  >
+                                    Acciones
+                                  </Table.ColumnHeader>
+                                </Table.Row>
+                              </Table.Header>
+                              <Table.Body>
+                                {paginatedEds.map((eds, idx) => (
+                                  <Table.Row
+                                    key={eds.id}
+                                    h="44px"
+                                    cursor="pointer"
+                                    bg="transparent"
+                                    _hover={{ bg: UI_TOKENS.subCardBg }}
+                                    onClick={() => onSelectEds(eds.id)}
+                                  >
+                                    <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px">
+                                      <HStack gap="10px">
+                                        <EntityCircleIcon index={idx} uniformBlue />
+                                        <Text fontWeight="400" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                                          {eds.nombre}
+                                        </Text>
+                                      </HStack>
+                                    </Table.Cell>
+                                    <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{eds.pbl}</Table.Cell>
+                                    <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{eds.area}</Table.Cell>
+                                    <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{eds.areaComercial}</Table.Cell>
+                                    <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{eds.gestorCampana}</Table.Cell>
+                                    <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{eds.areaTm}</Table.Cell>
+                                    <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px">
+                                      <StatusPill estado={eds.estado} inactivoPorHerencia={eds.inactivoPorHerencia} />
+                                    </Table.Cell>
+                                    <Table.Cell py="8px" px="14px" borderBottom="none" onClick={(ev) => ev.stopPropagation()}>
+                                      <RowActionButtons
+                                        align="start"
+                                        isActive={eds.estado === 'activo'}
+                                        onEdit={() => onEditEds(eds)}
+                                        onToggleStatus={() => onToggleEdsStatus(eds)}
+                                        onDelete={() => onDeleteEds(eds)}
+                                      />
+                                    </Table.Cell>
+                                  </Table.Row>
+                                ))}
+                              </Table.Body>
+                            </Table.Root>
+                          </Table.ScrollArea>
+
+                          <TablePaginationFooter
+                            outlinedInactive
+                            totalItems={sortedEds.length}
+                            pageSize={SIDEBAR_PAGE_SIZE}
+                            currentPage={edsPage}
+                            onPageChange={setEdsPage}
+                          />
+                        </>
+                      )}
+                    </Box>
+                  </Stack>
+                ) : (
+                  /* MODO 4: DETALLE DE OPERADOR (EXACTO A Detalle Operador_2.png) */
+                  <Stack gap="20px">
+                    {/* Tarjeta Blanca Unificada: Info Operador + Card Naranja incrustada + Total de EDS plano */}
+                    <Box
+                      bg="white"
+                      px="24px"
+                      py="20px"
+                      borderRadius="20px"
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                      boxShadow={UI_TOKENS.cardShadow}
+                    >
+                      <Grid
+                        templateColumns={{ base: '1fr', xl: '1.25fr 1fr 0.85fr' }}
+                        gap="20px"
+                        alignItems="center"
+                      >
+                        {/* Bloque Izquierdo: Título + ⋮ + Estado / Delegado (Corona) / Usuarios */}
+                        <Box>
+                          <Flex align="center" justify="space-between" gap={2} pr={2}>
+                            <Text
+                              fontFamily="body"
+                              fontSize="22px"
+                              fontWeight="700"
+                              color={UI_TOKENS.headingColor}
+                              letterSpacing="-0.02em"
+                              lineHeight="1.2"
+                            >
+                              {operador.nombre}
+                            </Text>
+
+                            <ActionsEllipsisMenu
+                              items={[
+                                {
+                                  id: 'edit-op',
+                                  label: 'Editar operador',
+                                  icon: <LuPencil />,
+                                  onClick: () => onEditOperador(operador),
+                                },
+                                {
+                                  id: 'toggle-op',
+                                  label: operador.estado === 'activo' ? 'Desactivar operador' : 'Activar operador',
+                                  icon: <LuPower />,
+                                  onClick: () => onToggleOperadorStatus(operador),
+                                },
+                                {
+                                  id: 'delete-op',
+                                  label: 'Eliminar operador',
+                                  icon: <LuTrash2 />,
+                                  danger: true,
+                                  onClick: () => onDeleteOperador(operador),
+                                },
+                              ]}
+                            />
+                          </Flex>
+
+                          {/* Fila 1: Estado + Delegado (Representante Legal con ícono de corona) */}
+                          <HStack gap={5} mt={3} flexWrap="wrap" fontSize="12px">
+                            <HStack gap={1.5}>
+                              <LuFlag size={15} color={UI_TOKENS.brandOrange} />
+                              <Text color={UI_TOKENS.textMuted}>Estado</Text>
+                              <Text color={UI_TOKENS.textSubtle}>·</Text>
+                              <StatusPill estado={operador.estado} />
+                            </HStack>
+
+                            <HStack gap={1.5} flexWrap="wrap">
+                              <LuCrown size={15} color={UI_TOKENS.brandOrange} />
+                              <Text color={UI_TOKENS.textMuted}>Delegado</Text>
+                              <Text color={UI_TOKENS.textSubtle}>·</Text>
+                              {delegadoPrincipal ? (
+                                <DelegatePill
+                                  name={delegadoPrincipal}
+                                  onClick={(name) => onOpenPersonProfile(name)}
+                                />
+                              ) : (
+                                <Text fontSize="11px" color={UI_TOKENS.textMuted}>Sin asignar</Text>
+                              )}
+                            </HStack>
+                          </HStack>
+
+                          {/* Fila 2: Usuarios relacionados clicables */}
+                          <HStack gap={1.5} mt={2.5} flexWrap="wrap" fontSize="12px">
+                            <LuCircleUser size={15} color={UI_TOKENS.brandOrange} />
+                            <Text color={UI_TOKENS.textMuted}>Usuarios</Text>
+                            <Text color={UI_TOKENS.textSubtle}>·</Text>
+                            {opUniqueUsers.length > 0 ? (
+                              opUniqueUsers.slice(0, 3).map((u) => (
+                                <DelegatePill
+                                  key={u.id}
+                                  name={u.nombre}
+                                  onClick={() => onOpenPersonProfile(u)}
+                                />
+                              ))
+                            ) : (
+                              <Text fontSize="11px" color={UI_TOKENS.textMuted}>Sin usuarios</Text>
+                            )}
+                            {opUniqueUsers.length > 3 && (
+                              <Text fontSize="11px" color={UI_TOKENS.textMuted} pl={1}>
+                                +{opUniqueUsers.length - 3}
+                              </Text>
+                            )}
+                          </HStack>
+                        </Box>
+
+                        {/* Bloque Central: Card Naranja Incrustada */}
+                        <MetricKpiCard
+                          highlighted
+                          label="Total de Razones Sociales"
+                          value={rsList.length}
+                        />
+
+                        {/* Bloque Derecho: Stat Plano sobre la misma tarjeta blanca */}
+                        <MetricKpiCard
+                          flat
+                          label="Total de EDS"
+                          value={allOpEds.length}
+                        />
+                      </Grid>
+                    </Box>
+
+                    {/* Tarjeta Blanca Tabla Razones Sociales */}
+                    <Box
+                      bg="white"
+                      px="18px"
+                      py="16px"
+                      borderRadius="20px"
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                      boxShadow={UI_TOKENS.cardShadow}
+                    >
+                      <Flex justify="space-between" align="center" mb="14px" px="4px" gap={3} flexWrap="wrap">
+                        <Text fontFamily="body" fontSize="16px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                          Razones sociales
+                        </Text>
+                        <StatusFilterBar
+                          value={rsStatusFilter}
+                          onChange={(v) => {
+                            setRsStatusFilter(v)
+                            setRsPage(1)
+                          }}
+                        />
+                      </Flex>
+
+                      {rsList.length === 0 ? (
+                        <EmptyState.Root>
+                          <EmptyState.Content py={8}>
+                            <EmptyState.Indicator>
+                              <LuBuilding2 size={28} color={UI_TOKENS.brandOrange} />
+                            </EmptyState.Indicator>
+                            <EmptyState.Title fontSize="15px">Sin razones sociales</EmptyState.Title>
+                            <EmptyState.Description fontSize="13px">
+                              Registra la primera razón social de este operador.
+                            </EmptyState.Description>
+                            <Button
+                              mt={2}
+                              size="sm"
+                              h="34px"
+                              px={4}
+                              fontSize="12px"
+                              borderRadius="full"
+                              bg={UI_TOKENS.brandOrange}
+                              color="white"
+                              onClick={() => onCreateRs(operador.id)}
+                            >
+                              <LuPlus size={14} />
+                              Crear razón social
+                            </Button>
+                          </EmptyState.Content>
+                        </EmptyState.Root>
+                      ) : (
+                        <>
+                          <Table.ScrollArea>
+                            <Table.Root size="sm">
+                              <Table.Header>
+                                <Table.Row bg="transparent">
+                                  <SortableColumnHeader
+                                    first
+                                    label="Razón Social"
+                                    active={rsSort?.key === 'nombre'}
+                                    direction={rsSort?.dir}
+                                    onClick={() => triggerRsSort('nombre', 'text')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="NIT"
+                                    active={rsSort?.key === 'nit'}
+                                    direction={rsSort?.dir}
+                                    onClick={() => triggerRsSort('nit', 'number')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Estaciones (EDS)"
+                                    active={rsSort?.key === 'eds'}
+                                    direction={rsSort?.dir}
+                                    onClick={() => triggerRsSort('eds', 'number')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Usuarios"
+                                    active={rsSort?.key === 'usuarios'}
+                                    direction={rsSort?.dir}
+                                    onClick={() => triggerRsSort('usuarios', 'number')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Departamento"
+                                    active={rsSort?.key === 'departamento'}
+                                    direction={rsSort?.dir}
+                                    onClick={() => triggerRsSort('departamento', 'text')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Ciudad"
+                                    active={rsSort?.key === 'ciudad'}
+                                    direction={rsSort?.dir}
+                                    onClick={() => triggerRsSort('ciudad', 'text')}
+                                  />
+                                  <SortableColumnHeader
+                                    label="Estado"
+                                    active={rsSort?.key === 'estado'}
+                                    direction={rsSort?.dir}
+                                    onClick={() => triggerRsSort('estado', 'text')}
+                                  />
+                                  <Table.ColumnHeader
+                                    h="44px"
+                                    py="0"
+                                    px="14px"
+                                    bg="#F4F4F5"
+                                    borderBottom="none"
+                                    borderRightRadius="8px"
+                                    color={UI_TOKENS.headingColor}
+                                    fontWeight="500"
+                                    fontSize="12px"
+                                  >
+                                    Acciones
+                                  </Table.ColumnHeader>
+                                </Table.Row>
+                              </Table.Header>
+                              <Table.Body>
+                                {paginatedRs.map((rs, idx) => {
+                                  const rsEdsCount = getVisibleEdsByRs(store, rs.id).length
+                                  const rsUsers = getUsersForRs(store, rs.id)
+                                  return (
+                                    <Table.Row
+                                      key={rs.id}
+                                      h="44px"
+                                      cursor="pointer"
+                                      bg="transparent"
+                                      _hover={{ bg: UI_TOKENS.subCardBg }}
+                                      onClick={() => {
+                                        resetPaging()
+                                        onSelectRs(rs.id)
+                                      }}
+                                    >
+                                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px">
+                                        <HStack gap="10px">
+                                          <EntityCircleIcon index={idx} uniformBlue />
+                                          <Text fontWeight="400" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                                            {rs.nombre}
+                                          </Text>
+                                        </HStack>
+                                      </Table.Cell>
+                                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{rs.nit}</Table.Cell>
+                                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{rsEdsCount}</Table.Cell>
+                                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" onClick={(ev) => ev.stopPropagation()}>
+                                        <UsersHoverCell
+                                          compact
+                                          users={rsUsers}
+                                          onSelectUser={(user) => onOpenPersonProfile(user)}
+                                        />
+                                      </Table.Cell>
+                                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{rs.departamento}</Table.Cell>
+                                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>{rs.ciudad}</Table.Cell>
+                                      <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px">
+                                        <StatusPill estado={rs.estado} inactivoPorHerencia={rs.inactivoPorHerencia} />
+                                      </Table.Cell>
+                                      <Table.Cell py="8px" px="14px" borderBottom="none" onClick={(ev) => ev.stopPropagation()}>
+                                        <RowActionButtons
+                                          align="start"
+                                          isActive={rs.estado === 'activo'}
+                                          onEdit={() => onEditRs(rs)}
+                                          onToggleStatus={() => onToggleRsStatus(rs)}
+                                          onDelete={() => onDeleteRs(rs)}
+                                        />
+                                      </Table.Cell>
+                                    </Table.Row>
+                                  )
+                                })}
+                              </Table.Body>
+                            </Table.Root>
+                          </Table.ScrollArea>
+
+                          <TablePaginationFooter
+                            outlinedInactive
+                            totalItems={sortedRs.length}
+                            pageSize={SIDEBAR_PAGE_SIZE}
+                            currentPage={rsPage}
+                            onPageChange={setRsPage}
+                          />
+                        </>
+                      )}
+                    </Box>
+                  </Stack>
+                )}
+              </Drawer.Body>
+            )}
+          </Drawer.Content>
+        </Drawer.Positioner>
+      </Portal>
+    </Drawer.Root>
+  )
+}
+
+function DefinitionRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <Flex justify="space-between" align="baseline" gap={3} py={1.5} borderBottom="1px solid" borderColor={UI_TOKENS.rowBorder}>
+      <Text fontSize="12px" color={UI_TOKENS.textMuted} flexShrink={0}>
+        {label}
+      </Text>
+      <Text fontSize="13px" fontWeight="500" color={UI_TOKENS.textPrimary} textAlign="end">
+        {value}
+      </Text>
+    </Flex>
+  )
+}
+
+function EdsAttributesGrid({ eds, rs, operador }: { eds: Eds; rs: RazonSocial; operador: Operador }) {
+  return (
+    <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap={6}>
+      <Box>
+        <Text fontWeight="600" fontSize="13px" color={UI_TOKENS.headingColor} mb={2}>
+          Contacto y ubicación
+        </Text>
+        <Stack gap={0}>
+          <DefinitionRow label="Correo" value={eds.correo} />
+          <DefinitionRow label="Teléfono" value={eds.telefono} />
+          <DefinitionRow label="Dirección" value={eds.direccion} />
+          <DefinitionRow label="Ciudad" value={eds.ciudad} />
+          <DefinitionRow label="Coordenadas" value={`${eds.coordenadas.lat}, ${eds.coordenadas.lng}`} />
+        </Stack>
+      </Box>
+
+      <Box>
+        <Text fontWeight="600" fontSize="13px" color={UI_TOKENS.headingColor} mb={2}>
+          Estructura comercial
+        </Text>
+        <Stack gap={0}>
+          <DefinitionRow label="Área" value={eds.area} />
+          <DefinitionRow label="Área TM" value={eds.areaTm} />
+          <DefinitionRow label="Área comercial" value={eds.areaComercial} />
+          <DefinitionRow label="Gestor TM" value={eds.gestorCampana} />
+          <DefinitionRow label="TM líder" value={eds.tmLider} />
+        </Stack>
+      </Box>
+
+      <Box>
+        <Text fontWeight="600" fontSize="13px" color={UI_TOKENS.headingColor} mb={2}>
+          Capacidad y relación
+        </Text>
+        <Stack gap={0}>
+          <DefinitionRow label="PBL" value={eds.pbl} />
+          <DefinitionRow label="Operador" value={operador.nombre} />
+          <DefinitionRow label="Razón social" value={rs.nombre} />
+          <DefinitionRow label="Vendedores" value={eds.cantidadVendedores} />
+          <DefinitionRow label="Canopies" value={eds.cantidadCanopies} />
+        </Stack>
+      </Box>
+    </Grid>
+  )
+}
+
+function AffiliatedProgramsCard({
+  eds,
+  onAffiliate,
+}: {
+  eds: Eds
+  onAffiliate: () => void
+}) {
+  return (
+    <Box bg="white" px="20px" py="18px" borderRadius="20px" border="1px solid" borderColor="#F4F4F5" boxShadow={UI_TOKENS.cardShadow}>
+      <Flex justify="space-between" align="center" mb={4} gap={3} flexWrap="wrap">
+        <Text fontFamily="body" fontWeight="700" fontSize="16px" color={UI_TOKENS.headingColor}>
+          Programas afiliados ({eds.programasAfiliados.length})
+        </Text>
+        <Button
+          size="xs"
+          h="32px"
+          px={3.5}
+          borderRadius="full"
+          bg={UI_TOKENS.brandOrange}
+          color="white"
+          fontSize="12px"
+          _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+          onClick={onAffiliate}
+        >
+          <LuPlus size={13} />
+          Afiliar programa
+        </Button>
+      </Flex>
+
+      {eds.programasAfiliados.length === 0 ? (
+        <Text fontSize="13px" color={UI_TOKENS.textMuted}>
+          Sin programas afiliados.
+        </Text>
+      ) : (
+        <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
+          {eds.programasAfiliados.map((prog, idx) => (
+            <Flex
+              key={prog.id}
+              p={3}
+              borderRadius="12px"
+              bg={UI_TOKENS.subCardBg}
+              border="1px solid"
+              borderColor={UI_TOKENS.rowBorder}
+              justify="space-between"
+              align="center"
+            >
+              <HStack gap={2.5}>
+                <EntityCircleIcon index={idx} uniformBlue />
+                <Box>
+                  <Text fontWeight="500" fontSize="13px" color={UI_TOKENS.textPrimary}>{prog.nombre}</Text>
+                  <Text fontSize="11px" color={UI_TOKENS.textMuted}>{prog.categoria}</Text>
+                </Box>
+              </HStack>
+              <Button
+                asChild
+                size="2xs"
+                h="28px"
+                px={3}
+                borderRadius="full"
+                bg="white"
+                variant="outline"
+                borderColor={UI_TOKENS.border}
+                fontSize="11px"
+              >
+                <a href={prog.url} target="_blank" rel="noopener noreferrer">
+                  Abrir <LuExternalLink size={11} />
+                </a>
+              </Button>
+            </Flex>
+          ))}
+        </SimpleGrid>
+      )}
+    </Box>
+  )
+}
+
+function EdsDetailView({
+  operador,
+  rs,
+  eds,
+  onEdit,
+  onToggleStatus,
+  onDelete,
+  onAffiliateProgram,
+}: {
+  operador: Operador
+  rs: RazonSocial
+  eds: Eds
+  onEdit: () => void
+  onToggleStatus: () => void
+  onDelete: () => void
+  onAffiliateProgram: () => void
+}) {
+  return (
+    <Stack gap="20px">
+      <Box bg="white" px="24px" py="20px" borderRadius="20px" border="1px solid" borderColor="#F4F4F5" boxShadow={UI_TOKENS.cardShadow}>
+        <Grid templateColumns={{ base: '1fr', xl: '1.25fr 1fr 0.85fr' }} gap="20px" alignItems="center">
+          <Box>
+            <Flex align="center" justify="space-between" gap={2} pr={2}>
+              <Text fontFamily="body" fontSize="22px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                {eds.nombre}
+              </Text>
+              <ActionsEllipsisMenu
+                items={[
+                  { id: 'edit-eds', label: 'Editar estación', icon: <LuPencil />, onClick: onEdit },
+                  {
+                    id: 'toggle-eds',
+                    label: eds.estado === 'activo' ? 'Desactivar estación' : 'Activar estación',
+                    icon: <LuPower />,
+                    onClick: onToggleStatus,
+                  },
+                  {
+                    id: 'delete-eds',
+                    label: 'Eliminar estación',
+                    icon: <LuTrash2 />,
+                    danger: true,
+                    onClick: onDelete,
+                  },
+                ]}
+              />
+            </Flex>
+            <HStack gap={5} mt={3} flexWrap="wrap" fontSize="12px">
+              <HStack gap={1.5}>
+                <LuFlag size={15} color={UI_TOKENS.brandOrange} />
+                <Text color={UI_TOKENS.textMuted}>Estado</Text>
+                <Text color={UI_TOKENS.textSubtle}>·</Text>
+                <StatusPill estado={eds.estado} inactivoPorHerencia={eds.inactivoPorHerencia} />
+              </HStack>
+              <HStack gap={1.5}>
+                <LuIdCard size={15} color={UI_TOKENS.brandOrange} />
+                <Text color={UI_TOKENS.textMuted}>PBL</Text>
+                <Text color={UI_TOKENS.textSubtle}>·</Text>
+                <Text fontWeight="500" color={UI_TOKENS.headingColor}>{eds.pbl}</Text>
+              </HStack>
+            </HStack>
+          </Box>
+
+          <MetricKpiCard highlighted label="Campañas activas" value={eds.campanasActivas} />
+          <MetricKpiCard flat label="Programas afiliados" value={eds.programasAfiliados.length} />
+        </Grid>
+      </Box>
+
+      <Box bg="white" px="20px" py="18px" borderRadius="20px" border="1px solid" borderColor="#F4F4F5" boxShadow={UI_TOKENS.cardShadow}>
+        <Text fontFamily="body" fontWeight="700" fontSize="16px" color={UI_TOKENS.headingColor} mb={4}>
+          Información de la estación
+        </Text>
+        <EdsAttributesGrid eds={eds} rs={rs} operador={operador} />
+      </Box>
+
+      <AffiliatedProgramsCard eds={eds} onAffiliate={onAffiliateProgram} />
+    </Stack>
+  )
+}
+
+function UnifiedEntityDetailView({
+  operador,
+  rs,
+  eds,
+  uniqueUsers,
+  onOpenPersonProfile,
+  onEdit,
+  onToggleStatus,
+  onDelete,
+  onAddRs,
+  onAddEds,
+  onAffiliateProgram,
+}: {
+  operador: Operador
+  rs: RazonSocial
+  eds: Eds
+  uniqueUsers: RelatedUser[]
+  onOpenPersonProfile: (target: string | RelatedUser) => void
+  onEdit: () => void
+  onToggleStatus: () => void
+  onDelete: () => void
+  onAddRs: () => void
+  onAddEds: () => void
+  onAffiliateProgram: () => void
+}) {
+  const delegado = operador.representanteLegal || rs.delegados[0] || ''
+
+  return (
+    <Stack gap="20px">
+      <Box bg="white" px="24px" py="20px" borderRadius="20px" border="1px solid" borderColor="#F4F4F5" boxShadow={UI_TOKENS.cardShadow}>
+        <Grid templateColumns={{ base: '1fr', xl: '1.25fr 1fr 0.85fr' }} gap="20px" alignItems="center">
+          <Box>
+            <Flex align="center" justify="space-between" gap={2} pr={2}>
+              <Text fontFamily="body" fontSize="22px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                {operador.nombre}
+              </Text>
+              <ActionsEllipsisMenu
+                items={[
+                  { id: 'edit-u', label: 'Editar operador y estación', icon: <LuPencil />, onClick: onEdit },
+                  { id: 'add-eds', label: 'Añadir otra estación (EDS)', icon: <LuPlus />, onClick: onAddEds },
+                  { id: 'add-rs', label: 'Añadir otra razón social', icon: <LuPlus />, onClick: onAddRs },
+                  {
+                    id: 'toggle-u',
+                    label: operador.estado === 'activo' ? 'Desactivar operador' : 'Activar operador',
+                    icon: <LuPower />,
+                    onClick: onToggleStatus,
+                  },
+                  { id: 'delete-u', label: 'Eliminar operador', icon: <LuTrash2 />, danger: true, onClick: onDelete },
+                ]}
+              />
+            </Flex>
+
+            <HStack gap={5} mt={3} flexWrap="wrap" fontSize="12px">
+              <HStack gap={1.5}>
+                <LuFlag size={15} color={UI_TOKENS.brandOrange} />
+                <Text color={UI_TOKENS.textMuted}>Estado</Text>
+                <Text color={UI_TOKENS.textSubtle}>·</Text>
+                <StatusPill estado={operador.estado} />
+              </HStack>
+
+              <HStack gap={1.5}>
+                <LuCrown size={15} color={UI_TOKENS.brandOrange} />
+                <Text color={UI_TOKENS.textMuted}>Delegado</Text>
+                <Text color={UI_TOKENS.textSubtle}>·</Text>
+                {delegado ? (
+                  <DelegatePill name={delegado} onClick={(n) => onOpenPersonProfile(n)} />
+                ) : (
+                  <Text fontSize="11px" color={UI_TOKENS.textMuted}>Sin asignar</Text>
+                )}
+              </HStack>
+            </HStack>
+
+            <HStack gap={1.5} mt={2.5} flexWrap="wrap" fontSize="12px">
+              <LuCircleUser size={15} color={UI_TOKENS.brandOrange} />
+              <Text color={UI_TOKENS.textMuted}>Usuarios</Text>
+              <Text color={UI_TOKENS.textSubtle}>·</Text>
+              {uniqueUsers.length > 0 ? (
+                uniqueUsers.map((u) => (
+                  <DelegatePill key={u.id} name={u.nombre} onClick={() => onOpenPersonProfile(u)} />
+                ))
+              ) : (
+                <Text fontSize="11px" color={UI_TOKENS.textMuted}>Sin usuarios</Text>
+              )}
+            </HStack>
+          </Box>
+
+          <MetricKpiCard highlighted label="Campañas activas" value={eds.campanasActivas} />
+          <MetricKpiCard flat label="Programas afiliados" value={eds.programasAfiliados.length} />
+        </Grid>
+      </Box>
+
+      <Box bg="white" px="20px" py="18px" borderRadius="20px" border="1px solid" borderColor="#F4F4F5" boxShadow={UI_TOKENS.cardShadow}>
+        <Flex justify="space-between" align="center" mb={4} flexWrap="wrap" gap={2}>
+          <Text fontFamily="body" fontWeight="700" fontSize="16px" color={UI_TOKENS.headingColor}>
+            Estación {eds.nombre} · NIT {rs.nit}
+          </Text>
+          <HStack gap={2}>
+            <Button size="2xs" h="28px" px={3} fontSize="11px" borderRadius="full" variant="outline" onClick={onEdit}>
+              <LuPencil size={12} /> Editar
+            </Button>
+            <Button size="2xs" h="28px" px={3} fontSize="11px" borderRadius="full" variant="outline" onClick={onAddRs}>
+              <LuPlus size={12} /> Añadir razón social
+            </Button>
+          </HStack>
+        </Flex>
+
+        <EdsAttributesGrid eds={eds} rs={rs} operador={operador} />
+      </Box>
+
+      <AffiliatedProgramsCard eds={eds} onAffiliate={onAffiliateProgram} />
+    </Stack>
+  )
+}

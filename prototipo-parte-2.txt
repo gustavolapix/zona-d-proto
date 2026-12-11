@@ -1,0 +1,2199 @@
+
+
+===== PROTOTYPE FILE: src/features/operadores/components/Modals.tsx =====
+import { useState } from 'react'
+import {
+  Avatar,
+  Badge,
+  Box,
+  Button,
+  Checkbox,
+  Dialog,
+  Field,
+  Flex,
+  Grid,
+  HStack,
+  IconButton,
+  Input,
+  NativeSelect,
+  Portal,
+  SimpleGrid,
+  Stack,
+  Text,
+} from '@chakra-ui/react'
+import {
+  LuBuilding2,
+  LuCheck,
+  LuLayers,
+  LuMail,
+  LuPhone,
+  LuPlus,
+  LuSearch,
+  LuShieldAlert,
+  LuUser,
+  LuX,
+} from 'react-icons/lu'
+import {
+  AREAS_CATALOG,
+  AREAS_COMERCIALES_CATALOG,
+  AREAS_TM_CATALOG,
+  DEPARTAMENTOS_COLOMBIA,
+  GESTORES_TM_CATALOG,
+  PROGRAMAS_DISPONIBLES,
+  TM_LIDERES_CATALOG,
+  UI_TOKENS,
+  checkDeleteBlockReason,
+  getAllVisibleRs,
+  getLegalRepCandidates,
+  getVisibleEdsByOperador,
+  getVisibleEdsByRs,
+  getVisibleOperadores,
+  getVisibleRsByOperador,
+  normalizeSearchToken,
+  type Eds,
+  type LegalRepCandidate,
+  type Operador,
+  type OperadoresStore,
+  type PersonProfile,
+  type RazonSocial,
+} from '../domain'
+import { StatusPill } from './Primitives'
+
+function confirmDiscardIfDirty(dirty: boolean): boolean {
+  if (!dirty) return true
+  return window.confirm('Tienes cambios sin guardar. ¿Deseas salir y descartarlos?')
+}
+
+function formatSelectedElements(count: number): string {
+  return count === 1 ? '1 elemento seleccionado' : `${count} elementos seleccionados`
+}
+
+export interface InlineNewRsDraft {
+  tempId: string
+  nombre: string
+  nit: string
+  departamento: string
+  ciudad: string
+  delegados: string[]
+}
+
+export interface InlineLegalRepDraft {
+  nombre: string
+  correo: string
+  telefono: string
+  isNew?: boolean
+}
+
+export interface OperadorModalPayload {
+  nombre: string
+  existingRsIds: string[]
+  newInlineRsList: InlineNewRsDraft[]
+  representanteLegal?: InlineLegalRepDraft | null
+  // Campos usados únicamente al editar una entidad en vista unificada (1:1:1)
+  soloNombreEstacion?: boolean
+  nit?: string
+  departamento?: string
+  ciudad?: string
+  delegados?: string
+  pbl?: string
+  correo?: string
+  telefono?: string
+  direccion?: string
+  lat?: number
+  lng?: number
+  area?: string
+  areaTm?: string
+  areaComercial?: string
+  gestorCampana?: string
+  tmLider?: string
+  cantidadVendedores?: number
+  cantidadCanopies?: number
+}
+
+export function OperadorFormDialog({
+  open,
+  mode,
+  operador,
+  unifiedRs,
+  unifiedEds,
+  store,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean
+  mode: 'create' | 'edit' | 'edit-unified'
+  operador?: Operador
+  unifiedRs?: RazonSocial
+  unifiedEds?: Eds
+  store: OperadoresStore
+  onClose: () => void
+  onSubmit: (payload: OperadorModalPayload) => void
+}) {
+  const candidates = getLegalRepCandidates(store)
+  const initialRepCandidate = operador?.representanteLegal
+    ? candidates.find(
+        (c) => normalizeSearchToken(c.nombre) === normalizeSearchToken(operador.representanteLegal ?? ''),
+      ) ?? {
+        id: 'existing-rep',
+        nombre: operador.representanteLegal,
+        correo: '',
+        telefono: '',
+        rol: 'Representante Legal',
+      }
+    : null
+
+  const [dirty, setDirty] = useState(false)
+  const [nombre, setNombre] = useState(operador?.nombre ?? '')
+  const [error, setError] = useState('')
+
+  // Razones fiscales (asociar existentes + creadas en línea)
+  const [rsSearch, setRsSearch] = useState('')
+  const [selectedExistingRsIds, setSelectedExistingRsIds] = useState<string[]>([])
+  const [inlineNewRsList, setInlineNewRsList] = useState<InlineNewRsDraft[]>([])
+
+  // Representante legal único (seleccionar 1 existente o crear 1 en línea)
+  const [repSearch, setRepSearch] = useState('')
+  const [selectedRep, setSelectedRep] = useState<InlineLegalRepDraft | null>(
+    initialRepCandidate
+      ? {
+          nombre: initialRepCandidate.nombre,
+          correo: initialRepCandidate.correo,
+          telefono: initialRepCandidate.telefono,
+          isNew: false,
+        }
+      : null,
+  )
+
+  // Panel lateral derecho dentro del modal ('rs' | 'rep' | null)
+  const [activeRightPanel, setActiveRightPanel] = useState<'rs' | 'rep' | null>(null)
+
+  // Campos del creador de Razón Fiscal en línea
+  const [inlineNombre, setInlineNombre] = useState('')
+  const [inlineNit, setInlineNit] = useState('')
+  const [inlineDep, setInlineDep] = useState('')
+  const [inlineCiudad, setInlineCiudad] = useState('')
+  const [inlineDelegados, setInlineDelegados] = useState('')
+  const [inlineError, setInlineError] = useState('')
+
+  // Campos del creador de Representante Legal en línea
+  const [newRepNombre, setNewRepNombre] = useState('')
+  const [newRepCorreo, setNewRepCorreo] = useState('')
+  const [newRepTelefono, setNewRepTelefono] = useState('')
+  const [newRepError, setNewRepError] = useState('')
+
+  // Estado para edición de unidad unificada existente
+  const [soloNombreEstacion, setSoloNombreEstacion] = useState(false)
+  const [nit, setNit] = useState(unifiedRs?.nit ?? '')
+  const [departamento, setDepartamento] = useState(unifiedRs?.departamento ?? 'Antioquia')
+  const [ciudad, setCiudad] = useState(unifiedRs?.ciudad ?? 'Medellín')
+  const [delegados, setDelegados] = useState(unifiedRs?.delegados.join(', ') ?? '')
+  const [pbl, setPbl] = useState(unifiedEds?.pbl ?? '')
+  const [correo, setCorreo] = useState(unifiedEds?.correo ?? '')
+  const [telefono, setTelefono] = useState(unifiedEds?.telefono ?? '')
+  const [direccion, setDireccion] = useState(unifiedEds?.direccion ?? '')
+  const [lat, setLat] = useState(String(unifiedEds?.coordenadas.lat ?? 6.2442))
+  const [lng, setLng] = useState(String(unifiedEds?.coordenadas.lng ?? -75.5812))
+  const [area, setArea] = useState(unifiedEds?.area ?? AREAS_CATALOG[0])
+  const [areaTm, setAreaTm] = useState(unifiedEds?.areaTm ?? AREAS_TM_CATALOG[0])
+  const [areaComercial, setAreaComercial] = useState(
+    unifiedEds?.areaComercial ?? AREAS_COMERCIALES_CATALOG[0],
+  )
+  const [gestorCampana, setGestorCampana] = useState(
+    unifiedEds?.gestorCampana ?? GESTORES_TM_CATALOG[0],
+  )
+  const [tmLider, setTmLider] = useState(unifiedEds?.tmLider ?? TM_LIDERES_CATALOG[0])
+  const [cantidadVendedores, setCantidadVendedores] = useState(
+    String(unifiedEds?.cantidadVendedores ?? 8),
+  )
+  const [cantidadCanopies, setCantidadCanopies] = useState(
+    String(unifiedEds?.cantidadCanopies ?? 2),
+  )
+
+  const allExistingRs = getAllVisibleRs(store)
+  const opsById = new Map(store.operadores.map((o) => [o.id, o]))
+
+  const filteredExistingRs = allExistingRs.filter((r) => {
+    if (!rsSearch.trim()) return true
+    const q = normalizeSearchToken(rsSearch)
+    return normalizeSearchToken(r.nombre).includes(q) || normalizeSearchToken(r.nit).includes(q)
+  })
+
+  const filteredCandidates = candidates.filter((c) => {
+    if (!repSearch.trim()) return true
+    const q = normalizeSearchToken(repSearch)
+    return (
+      normalizeSearchToken(c.nombre).includes(q) ||
+      normalizeSearchToken(c.correo).includes(q)
+    )
+  })
+
+  const inlineCities = inlineDep ? (DEPARTAMENTOS_COLOMBIA[inlineDep] ?? []) : []
+  const editCities = DEPARTAMENTOS_COLOMBIA[departamento] ?? []
+  const totalLinkedRsCount = selectedExistingRsIds.length + inlineNewRsList.length
+
+  const resetInlineRsFields = () => {
+    setInlineNombre('')
+    setInlineNit('')
+    setInlineDep('')
+    setInlineCiudad('')
+    setInlineDelegados('')
+    setInlineError('')
+  }
+
+  const resetInlineRepFields = () => {
+    setNewRepNombre('')
+    setNewRepCorreo('')
+    setNewRepTelefono('')
+    setNewRepError('')
+  }
+
+  const handleCreateInlineRs = () => {
+    const cleanRsName = inlineNombre.trim()
+    const cleanRsNit = inlineNit.trim()
+
+    if (cleanRsName.length < 3) {
+      setInlineError('Ingresa el nombre de la razón social (mínimo 3 caracteres).')
+      return
+    }
+    if (!cleanRsNit) {
+      setInlineError('El NIT es obligatorio.')
+      return
+    }
+    if (!inlineDep || !inlineCiudad) {
+      setInlineError('Selecciona Departamento y Ciudad.')
+      return
+    }
+
+    const dupInStore = allExistingRs.some(
+      (r) => normalizeSearchToken(r.nit) === normalizeSearchToken(cleanRsNit),
+    )
+    const dupInDrafts = inlineNewRsList.some(
+      (d) => normalizeSearchToken(d.nit) === normalizeSearchToken(cleanRsNit),
+    )
+    if (dupInStore || dupInDrafts) {
+      setInlineError('Este NIT ya está registrado en otra razón social.')
+      return
+    }
+
+    const newDraft: InlineNewRsDraft = {
+      tempId: `draft-rs-${Date.now()}`,
+      nombre: cleanRsName,
+      nit: cleanRsNit,
+      departamento: inlineDep,
+      ciudad: inlineCiudad,
+      delegados: inlineDelegados
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean),
+    }
+
+    setDirty(true)
+    setInlineNewRsList((prev) => [...prev, newDraft])
+    setError('')
+    resetInlineRsFields()
+    setActiveRightPanel(null)
+  }
+
+  const handleCreateInlineRep = () => {
+    const cleanName = newRepNombre.trim()
+    const cleanMail = newRepCorreo.trim()
+    const cleanPhone = newRepTelefono.trim()
+
+    if (cleanName.length < 3) {
+      setNewRepError('Ingresa el nombre completo del representante legal.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanMail)) {
+      setNewRepError('Ingresa un correo electrónico válido.')
+      return
+    }
+
+    setDirty(true)
+    setSelectedRep({
+      nombre: cleanName,
+      correo: cleanMail,
+      telefono: cleanPhone || '+57 310 555 0199',
+      isNew: true,
+    })
+    setError('')
+    resetInlineRepFields()
+    setActiveRightPanel(null)
+  }
+
+  const toggleExistingRs = (rsId: string) => {
+    setDirty(true)
+    setError('')
+    setSelectedExistingRsIds((prev) =>
+      prev.includes(rsId) ? prev.filter((id) => id !== rsId) : [...prev, rsId],
+    )
+  }
+
+  const selectExistingCandidate = (c: LegalRepCandidate) => {
+    setDirty(true)
+    setError('')
+    const isAlreadySelected =
+      selectedRep && normalizeSearchToken(selectedRep.nombre) === normalizeSearchToken(c.nombre)
+    if (isAlreadySelected) {
+      setSelectedRep(null)
+    } else {
+      setSelectedRep({
+        nombre: c.nombre,
+        correo: c.correo,
+        telefono: c.telefono,
+        isNew: false,
+      })
+    }
+  }
+
+  const requestClose = () => {
+    if (confirmDiscardIfDirty(dirty)) onClose()
+  }
+
+  const handleSave = () => {
+    const cleanName = nombre.trim()
+    if (cleanName.length < 3 || cleanName.length > 120) {
+      setError('El nombre del operador es obligatorio y debe tener entre 3 y 120 caracteres.')
+      return
+    }
+    const duplicateOp = getVisibleOperadores(store).some(
+      (o) => o.id !== operador?.id && o.nombre.trim().toLowerCase() === cleanName.toLowerCase(),
+    )
+    if (duplicateOp && !soloNombreEstacion) {
+      setError('Ya existe un operador registrado con este nombre.')
+      return
+    }
+
+    if (mode === 'create') {
+      const hasUnconfirmedInlineRs =
+        activeRightPanel === 'rs' &&
+        Boolean(inlineNombre.trim() || inlineNit.trim() || inlineDep || inlineCiudad)
+      if (hasUnconfirmedInlineRs) {
+        setError(
+          'Tienes una razón social en edición en el panel derecho. Pulsa "Crear razón social" o cierra ese panel.',
+        )
+        return
+      }
+      const hasUnconfirmedInlineRep =
+        activeRightPanel === 'rep' &&
+        Boolean(newRepNombre.trim() || newRepCorreo.trim())
+      if (hasUnconfirmedInlineRep) {
+        setError(
+          'Tienes un representante legal en edición en el panel derecho. Pulsa "Asignar representante" o cierra ese panel.',
+        )
+        return
+      }
+      if (totalLinkedRsCount < 1) {
+        setError(
+          'Es obligatorio asociar o crear mínimo una (1) razón fiscal para poder crear el operador.',
+        )
+        return
+      }
+
+      onSubmit({
+        nombre: cleanName,
+        existingRsIds: selectedExistingRsIds,
+        newInlineRsList: inlineNewRsList,
+        representanteLegal: selectedRep,
+      })
+      return
+    }
+
+    if (mode === 'edit-unified') {
+      if (!nit.trim() || !departamento || !ciudad) {
+        setError('Completa NIT, Departamento y Ciudad para la Razón Social.')
+        return
+      }
+      const duplicateNit = store.razonesSociales.some(
+        (r) =>
+          r.estado !== 'eliminado' &&
+          r.id !== unifiedRs?.id &&
+          normalizeSearchToken(r.nit) === normalizeSearchToken(nit),
+      )
+      if (duplicateNit) {
+        setError('El NIT ingresado ya está registrado en el sistema.')
+        return
+      }
+      if (!pbl.trim() || !direccion.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())) {
+        setError('Verifica PBL, Dirección y formato válido de Correo Electrónico.')
+        return
+      }
+      const duplicatePbl = store.estaciones.some(
+        (e) =>
+          e.estado !== 'eliminado' &&
+          e.id !== unifiedEds?.id &&
+          normalizeSearchToken(e.pbl) === normalizeSearchToken(pbl),
+      )
+      if (duplicatePbl) {
+        setError('El código PBL ingresado ya pertenece a otra estación.')
+        return
+      }
+      const digitsPhone = telefono.replace(/\D/g, '')
+      if (digitsPhone.length < 7 || digitsPhone.length > 15) {
+        setError('El teléfono debe contener entre 7 y 15 dígitos.')
+        return
+      }
+      const numLat = Number(lat)
+      const numLng = Number(lng)
+      if (Number.isNaN(numLat) || numLat < -90 || numLat > 90 || Number.isNaN(numLng) || numLng < -180 || numLng > 180) {
+        setError('Coordenadas fuera de rango válido (Lat [-90, 90], Lng [-180, 180]).')
+        return
+      }
+
+      onSubmit({
+        nombre: cleanName,
+        existingRsIds: [],
+        newInlineRsList: [],
+        representanteLegal: selectedRep,
+        soloNombreEstacion,
+        nit: nit.trim(),
+        departamento,
+        ciudad,
+        delegados,
+        pbl: pbl.trim(),
+        correo: correo.trim(),
+        telefono: telefono.trim(),
+        direccion: direccion.trim(),
+        lat: numLat,
+        lng: numLng,
+        area,
+        areaTm,
+        areaComercial,
+        gestorCampana,
+        tmLider,
+        cantidadVendedores: Math.max(0, Number(cantidadVendedores) || 0),
+        cantidadCanopies: Math.max(0, Number(cantidadCanopies) || 0),
+      })
+      return
+    }
+
+    onSubmit({
+      nombre: cleanName,
+      existingRsIds: [],
+      newInlineRsList: [],
+      representanteLegal: selectedRep,
+    })
+  }
+
+  const computedMaxW =
+    mode === 'create'
+      ? activeRightPanel
+        ? '1220px'
+        : '800px'
+      : mode === 'edit-unified'
+        ? '980px'
+        : activeRightPanel
+          ? '1080px'
+          : '680px'
+
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(e) => {
+        if (!e.open) requestClose()
+      }}
+      size="xl"
+    >
+      <Portal>
+        <Dialog.Backdrop bg="rgba(24, 24, 27, 0.45)" backdropFilter="blur(3px)" />
+        <Dialog.Positioner>
+          <Dialog.Content
+            w="96vw"
+            maxW={computedMaxW}
+            transition="max-width 0.2s ease"
+            borderRadius="24px"
+            bg="white"
+            border="1px solid"
+            borderColor={UI_TOKENS.border}
+          >
+            <Dialog.Header pb={2}>
+              <Flex justify="space-between" align="center" w="full" gap={2} flexWrap="wrap">
+                <Dialog.Title fontFamily="heading" fontWeight="700" fontSize="xl" color={UI_TOKENS.headingColor}>
+                  {mode === 'create'
+                    ? 'Crear nuevo operador'
+                    : mode === 'edit-unified'
+                      ? 'Editar operador y estación'
+                      : 'Editar operador'}
+                </Dialog.Title>
+                
+              </Flex>
+            </Dialog.Header>
+
+            <Dialog.Body maxH="76vh" overflowY="auto">
+              <Stack gap={4}>
+                {error && (
+                  <Box p={3} borderRadius="14px" bg={UI_TOKENS.errorBg} color={UI_TOKENS.errorText} fontSize="sm" fontWeight="600">
+                    {error}
+                  </Box>
+                )}
+
+                <Grid
+                  templateColumns={{
+                    base: '1fr',
+                    lg: activeRightPanel ? '1fr 1.12fr' : '1fr',
+                  }}
+                  gap={6}
+                  alignItems="start"
+                >
+                  {/* COLUMNA PRINCIPAL DE CAMPOS */}
+                  <Stack gap={4}>
+                    <Field.Root required>
+                      <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                        Nombre del operador
+                      </Field.Label>
+                      <Input
+                        value={nombre}
+                        onChange={(e) => {
+                          setDirty(true)
+                          setError('')
+                          setNombre(e.target.value)
+                        }}
+                        placeholder="Ej. Grupo Automotriz Central"
+                        borderRadius="12px"
+                        borderColor={UI_TOKENS.border}
+                        h="42px"
+                      />
+                    </Field.Root>
+
+                    {/* CAMPO 2 (SOLO AL CREAR): Añadir razones fiscales con estilo apegado a Input */}
+                    {mode === 'create' && (
+                      <Field.Root required>
+                        <Flex justify="space-between" align="center" w="full" mb={1}>
+                          <Field.Label
+                            fontFamily="body"
+                            fontSize="sm"
+                            fontWeight="600"
+                            color={UI_TOKENS.headingColor}
+                            mb={0}
+                          >
+                            Añadir razones fiscales
+                          </Field.Label>
+                          {totalLinkedRsCount > 0 && (
+                            <Text fontSize="xs" fontWeight="600" color={UI_TOKENS.brandOrange}>
+                              {formatSelectedElements(totalLinkedRsCount)}
+                            </Text>
+                          )}
+                        </Flex>
+
+                        <Box
+                          w="full"
+                          bg="white"
+                          border="1px solid"
+                          borderColor={UI_TOKENS.border}
+                          borderRadius="12px"
+                          p={2.5}
+                          transition="border-color 0.15s ease"
+                          _focusWithin={{ borderColor: UI_TOKENS.brandOrange }}
+                        >
+                          {/* Barra estilo Input interno + acción crear */}
+                          <Flex
+                            align="center"
+                            justify="space-between"
+                            gap={2}
+                            pb={2}
+                            borderBottom="1px solid"
+                            borderColor={UI_TOKENS.rowBorder}
+                          >
+                            <HStack flex="1" gap={2} px={1.5}>
+                              <LuSearch size={15} color={UI_TOKENS.textSubtle} />
+                              <Input
+                                variant="flushed"
+                                border="none"
+                                h="32px"
+                                fontSize="sm"
+                                placeholder="Buscar razón fiscal existente por nombre o NIT..."
+                                value={rsSearch}
+                                onChange={(e) => setRsSearch(e.target.value)}
+                                _focus={{ outline: 'none', boxShadow: 'none' }}
+                              />
+                            </HStack>
+
+                            <Button
+                              size="xs"
+                              h="30px"
+                              px={3}
+                              borderRadius="8px"
+                              bg={activeRightPanel === 'rs' ? UI_TOKENS.darkPill : UI_TOKENS.brandOrangeSoft}
+                              color={activeRightPanel === 'rs' ? 'white' : UI_TOKENS.brandOrange}
+                              fontWeight="600"
+                              flexShrink={0}
+                              _hover={{
+                                bg: UI_TOKENS.brandOrange,
+                                color: 'white',
+                              }}
+                              onClick={() => {
+                                resetInlineRsFields()
+                                setActiveRightPanel(activeRightPanel === 'rs' ? null : 'rs')
+                              }}
+                            >
+                              <LuPlus size={13} />
+                              Nueva razón fiscal
+                            </Button>
+                          </Flex>
+
+                          {/* Píldoras de elementos seleccionados */}
+                          {totalLinkedRsCount > 0 && (
+                            <Flex gap={1.5} flexWrap="wrap" pt={2.5} pb={1}>
+                              {inlineNewRsList.map((draft) => (
+                                <HStack
+                                  key={draft.tempId}
+                                  px={2.5}
+                                  py={1}
+                                  borderRadius="8px"
+                                  bg={UI_TOKENS.brandOrangeSoft}
+                                  color={UI_TOKENS.brandOrange}
+                                  fontSize="xs"
+                                  fontWeight="600"
+                                  gap={1.5}
+                                >
+                                  <LuLayers size={12} />
+                                  <Text as="span">{draft.nombre}</Text>
+                                  <Box
+                                    as="button"
+                                    cursor="pointer"
+                                    display="inline-flex"
+                                    onClick={() =>
+                                      setInlineNewRsList((prev) =>
+                                        prev.filter((item) => item.tempId !== draft.tempId),
+                                      )
+                                    }
+                                  >
+                                    <LuX size={12} />
+                                  </Box>
+                                </HStack>
+                              ))}
+
+                              {selectedExistingRsIds.map((id) => {
+                                const rsObj = allExistingRs.find((r) => r.id === id)
+                                if (!rsObj) return null
+                                return (
+                                  <HStack
+                                    key={rsObj.id}
+                                    px={2.5}
+                                    py={1}
+                                    borderRadius="8px"
+                                    bg={UI_TOKENS.mutedBg}
+                                    color={UI_TOKENS.textPrimary}
+                                    fontSize="xs"
+                                    fontWeight="500"
+                                    gap={1.5}
+                                  >
+                                    <LuBuilding2 size={12} />
+                                    <Text as="span">{rsObj.nombre}</Text>
+                                    <Box
+                                      as="button"
+                                      cursor="pointer"
+                                      display="inline-flex"
+                                      onClick={() => toggleExistingRs(rsObj.id)}
+                                    >
+                                      <LuX size={12} />
+                                    </Box>
+                                  </HStack>
+                                )
+                              })}
+                            </Flex>
+                          )}
+
+                          {/* Lista seleccionable estilo menú de Input */}
+                          <Stack gap={1} maxH="168px" overflowY="auto" pt={2} pr={0.5}>
+                            {filteredExistingRs.length === 0 ? (
+                              <Text py={3} textAlign="center" fontSize="xs" color={UI_TOKENS.textMuted}>
+                                Sin coincidencias. Usa "+ Nueva razón fiscal" para crearla vacía.
+                              </Text>
+                            ) : (
+                              filteredExistingRs.map((rs) => {
+                                const checked = selectedExistingRsIds.includes(rs.id)
+                                const currentOp = opsById.get(rs.operadorId)
+                                return (
+                                  <Flex
+                                    key={rs.id}
+                                    px={2.5}
+                                    py={2}
+                                    borderRadius="8px"
+                                    bg={checked ? UI_TOKENS.subCardBg : 'transparent'}
+                                    align="center"
+                                    justify="space-between"
+                                    gap={2}
+                                    cursor="pointer"
+                                    _hover={{ bg: UI_TOKENS.mutedBg }}
+                                    onClick={() => toggleExistingRs(rs.id)}
+                                  >
+                                    <HStack gap={2.5} minW={0}>
+                                      <Checkbox.Root
+                                        size="sm"
+                                        colorPalette="orange"
+                                        checked={checked}
+                                        onCheckedChange={() => toggleExistingRs(rs.id)}
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <Checkbox.HiddenInput />
+                                        <Checkbox.Control>
+                                          <Checkbox.Indicator />
+                                        </Checkbox.Control>
+                                      </Checkbox.Root>
+                                      <Box minW={0}>
+                                        <Text fontSize="sm" fontWeight="500" color={UI_TOKENS.textPrimary} truncate>
+                                          {rs.nombre}
+                                        </Text>
+                                        <Text fontSize="xs" color={UI_TOKENS.textMuted} truncate>
+                                          NIT {rs.nit} · {rs.ciudad}
+                                          {currentOp ? ` · ${currentOp.nombre}` : ''}
+                                        </Text>
+                                      </Box>
+                                    </HStack>
+                                    <StatusPill estado={rs.estado} />
+                                  </Flex>
+                                )
+                              })
+                            )}
+                          </Stack>
+                        </Box>
+                      </Field.Root>
+                    )}
+
+                    {/* CAMPO 3 (CREAR Y EDITAR): Asignar delegado — Solo el Representante Legal */}
+                    {(mode === 'create' || mode === 'edit') && (
+                      <Field.Root>
+                        <Flex justify="space-between" align="center" w="full" mb={1}>
+                          <Field.Label
+                            fontFamily="body"
+                            fontSize="sm"
+                            fontWeight="600"
+                            color={UI_TOKENS.headingColor}
+                            mb={0}
+                          >
+                            Asignar delegado (Representante legal)
+                          </Field.Label>
+                          {selectedRep && (
+                            <Text fontSize="xs" fontWeight="600" color={UI_TOKENS.brandOrange}>
+                              1 elemento seleccionado
+                            </Text>
+                          )}
+                        </Flex>
+
+                        <Box
+                          w="full"
+                          bg="white"
+                          border="1px solid"
+                          borderColor={UI_TOKENS.border}
+                          borderRadius="12px"
+                          p={2.5}
+                          transition="border-color 0.15s ease"
+                          _focusWithin={{ borderColor: UI_TOKENS.brandOrange }}
+                        >
+                          <Flex
+                            align="center"
+                            justify="space-between"
+                            gap={2}
+                            pb={2}
+                            borderBottom="1px solid"
+                            borderColor={UI_TOKENS.rowBorder}
+                          >
+                            <HStack flex="1" gap={2} px={1.5}>
+                              <LuSearch size={15} color={UI_TOKENS.textSubtle} />
+                              <Input
+                                variant="flushed"
+                                border="none"
+                                h="32px"
+                                fontSize="sm"
+                                placeholder="Buscar representante legal por nombre o correo..."
+                                value={repSearch}
+                                onChange={(e) => setRepSearch(e.target.value)}
+                                _focus={{ outline: 'none', boxShadow: 'none' }}
+                              />
+                            </HStack>
+
+                            <Button
+                              size="xs"
+                              h="30px"
+                              px={3}
+                              borderRadius="8px"
+                              bg={activeRightPanel === 'rep' ? UI_TOKENS.darkPill : UI_TOKENS.brandOrangeSoft}
+                              color={activeRightPanel === 'rep' ? 'white' : UI_TOKENS.brandOrange}
+                              fontWeight="600"
+                              flexShrink={0}
+                              _hover={{
+                                bg: UI_TOKENS.brandOrange,
+                                color: 'white',
+                              }}
+                              onClick={() => {
+                                resetInlineRepFields()
+                                setActiveRightPanel(activeRightPanel === 'rep' ? null : 'rep')
+                              }}
+                            >
+                              <LuPlus size={13} />
+                              Nuevo representante
+                            </Button>
+                          </Flex>
+
+                          {selectedRep && (
+                            <Flex pt={2.5} pb={1}>
+                              <HStack
+                                px={3}
+                                py={1.5}
+                                borderRadius="8px"
+                                bg={UI_TOKENS.brandOrangeSoft}
+                                color={UI_TOKENS.brandOrange}
+                                fontSize="xs"
+                                fontWeight="600"
+                                gap={2}
+                                w="full"
+                                justify="space-between"
+                              >
+                                <HStack gap={2} minW={0}>
+                                  <LuUser size={13} />
+                                  <Text as="span" truncate>
+                                    {selectedRep.nombre} · Representante Legal
+                                    {selectedRep.correo ? ` (${selectedRep.correo})` : ''}
+                                  </Text>
+                                </HStack>
+                                <Box
+                                  as="button"
+                                  cursor="pointer"
+                                  display="inline-flex"
+                                  onClick={() => {
+                                    setDirty(true)
+                                    setSelectedRep(null)
+                                  }}
+                                >
+                                  <LuX size={13} />
+                                </Box>
+                              </HStack>
+                            </Flex>
+                          )}
+
+                          <Stack gap={1} maxH="148px" overflowY="auto" pt={2} pr={0.5}>
+                            {filteredCandidates.length === 0 ? (
+                              <Text py={3} textAlign="center" fontSize="xs" color={UI_TOKENS.textMuted}>
+                                Sin coincidencias. Usa "+ Nuevo representante" para registrarlo.
+                              </Text>
+                            ) : (
+                              filteredCandidates.map((cand) => {
+                                const isChosen = Boolean(
+                                  selectedRep &&
+                                    normalizeSearchToken(selectedRep.nombre) ===
+                                      normalizeSearchToken(cand.nombre),
+                                )
+                                return (
+                                  <Flex
+                                    key={cand.id}
+                                    px={2.5}
+                                    py={2}
+                                    borderRadius="8px"
+                                    bg={isChosen ? UI_TOKENS.subCardBg : 'transparent'}
+                                    align="center"
+                                    justify="space-between"
+                                    gap={2}
+                                    cursor="pointer"
+                                    _hover={{ bg: UI_TOKENS.mutedBg }}
+                                    onClick={() => selectExistingCandidate(cand)}
+                                  >
+                                    <HStack gap={2.5} minW={0}>
+                                      <Flex
+                                        boxSize="18px"
+                                        borderRadius="full"
+                                        border="1.5px solid"
+                                        borderColor={isChosen ? UI_TOKENS.brandOrange : UI_TOKENS.border}
+                                        bg={isChosen ? UI_TOKENS.brandOrange : 'white'}
+                                        color="white"
+                                        align="center"
+                                        justify="center"
+                                        flexShrink={0}
+                                      >
+                                        {isChosen && <LuCheck size={11} />}
+                                      </Flex>
+                                      <Box minW={0}>
+                                        <Text fontSize="sm" fontWeight="500" color={UI_TOKENS.textPrimary} truncate>
+                                          {cand.nombre}
+                                        </Text>
+                                        <Text fontSize="xs" color={UI_TOKENS.textMuted} truncate>
+                                          {cand.correo}
+                                        </Text>
+                                      </Box>
+                                    </HStack>
+                                    <Badge
+                                      size="sm"
+                                      borderRadius="full"
+                                      bg={UI_TOKENS.mutedBg}
+                                      color={UI_TOKENS.textMuted}
+                                      textTransform="none"
+                                    >
+                                      Representante Legal
+                                    </Badge>
+                                  </Flex>
+                                )
+                              })
+                            )}
+                          </Stack>
+                        </Box>
+                      </Field.Root>
+                    )}
+                  </Stack>
+
+                  {/* PANEL DERECHO EXPANDIDO: Creador de Razón Fiscal o de Representante Legal */}
+                  {activeRightPanel === 'rs' && (
+                    <Box
+                      p={5}
+                      borderRadius="16px"
+                      bg={UI_TOKENS.subCardBg}
+                      border="1px solid"
+                      borderColor={UI_TOKENS.border}
+                    >
+                      <Flex justify="space-between" align="flex-start" mb={4}>
+                        <Box>
+                          <Text fontFamily="body" fontWeight="600" fontSize="sm" color={UI_TOKENS.headingColor}>
+                            Nueva razón fiscal
+                          </Text>
+                          <Text fontSize="xs" color={UI_TOKENS.textMuted} mt={0.5}>
+                            Se creará vacía (0 estaciones) y quedará vinculada al operador.
+                          </Text>
+                        </Box>
+                        <IconButton
+                          aria-label="Cerrar panel"
+                          size="xs"
+                          variant="plain"
+                          borderRadius="full"
+                          bg="white"
+                          border="1px solid"
+                          borderColor={UI_TOKENS.border}
+                          onClick={() => {
+                            resetInlineRsFields()
+                            setActiveRightPanel(null)
+                          }}
+                        >
+                          <LuX size={14} />
+                        </IconButton>
+                      </Flex>
+
+                      <Stack gap={3.5}>
+                        {inlineError && (
+                          <Box p={2.5} borderRadius="10px" bg={UI_TOKENS.errorBg} color={UI_TOKENS.errorText} fontSize="xs" fontWeight="600">
+                            {inlineError}
+                          </Box>
+                        )}
+
+                        <Field.Root required>
+                          <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                            Nombre de la razón social
+                          </Field.Label>
+                          <Input
+                            h="40px"
+                            bg="white"
+                            borderRadius="12px"
+                            borderColor={UI_TOKENS.border}
+                            value={inlineNombre}
+                            onChange={(e) => {
+                              setInlineError('')
+                              setInlineNombre(e.target.value)
+                            }}
+                            placeholder="Ej. Inversiones del Norte SAS"
+                          />
+                        </Field.Root>
+
+                        <Field.Root required>
+                          <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                            NIT
+                          </Field.Label>
+                          <Input
+                            h="40px"
+                            bg="white"
+                            borderRadius="12px"
+                            borderColor={UI_TOKENS.border}
+                            value={inlineNit}
+                            onChange={(e) => {
+                              setInlineError('')
+                              setInlineNit(e.target.value)
+                            }}
+                            placeholder="Ej. 901.445.882-1"
+                          />
+                        </Field.Root>
+
+                        <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}>
+                          <Field.Root required>
+                            <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                              Departamento
+                            </Field.Label>
+                            <NativeSelect.Root>
+                              <NativeSelect.Field
+                                h="40px"
+                                bg="white"
+                                borderRadius="12px"
+                                borderColor={UI_TOKENS.border}
+                                value={inlineDep}
+                                onChange={(e) => {
+                                  setInlineError('')
+                                  setInlineDep(e.target.value)
+                                  setInlineCiudad('')
+                                }}
+                              >
+                                <option value="">Selecciona...</option>
+                                {Object.keys(DEPARTAMENTOS_COLOMBIA).map((dep) => (
+                                  <option key={dep} value={dep}>{dep}</option>
+                                ))}
+                              </NativeSelect.Field>
+                              <NativeSelect.Indicator />
+                            </NativeSelect.Root>
+                          </Field.Root>
+
+                          <Field.Root required>
+                            <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                              Ciudad
+                            </Field.Label>
+                            <NativeSelect.Root>
+                              <NativeSelect.Field
+                                h="40px"
+                                bg="white"
+                                borderRadius="12px"
+                                borderColor={UI_TOKENS.border}
+                                value={inlineCiudad}
+                                disabled={!inlineDep}
+                                onChange={(e) => {
+                                  setInlineError('')
+                                  setInlineCiudad(e.target.value)
+                                }}
+                              >
+                                <option value="">Selecciona...</option>
+                                {inlineCities.map((c) => (
+                                  <option key={c} value={c}>{c}</option>
+                                ))}
+                              </NativeSelect.Field>
+                              <NativeSelect.Indicator />
+                            </NativeSelect.Root>
+                          </Field.Root>
+                        </SimpleGrid>
+
+                        <Field.Root>
+                          <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                            Delegados adicionales (opcional)
+                          </Field.Label>
+                          <Input
+                            h="40px"
+                            bg="white"
+                            borderRadius="12px"
+                            borderColor={UI_TOKENS.border}
+                            value={inlineDelegados}
+                            onChange={(e) => setInlineDelegados(e.target.value)}
+                            placeholder="Separados por coma"
+                          />
+                        </Field.Root>
+
+                        <HStack justify="flex-end" pt={2} gap={2}>
+                          <Button
+                            size="sm"
+                            h="36px"
+                            px={4}
+                            borderRadius="full"
+                            variant="outline"
+                            bg="white"
+                            onClick={() => {
+                              resetInlineRsFields()
+                              setActiveRightPanel(null)
+                            }}
+                          >
+                            Cancelar
+                          </Button>
+                          <Button
+                            size="sm"
+                            h="36px"
+                            px={5}
+                            borderRadius="full"
+                            bg={UI_TOKENS.darkPill}
+                            color="white"
+                            _hover={{ bg: UI_TOKENS.darkPillHover }}
+                            onClick={handleCreateInlineRs}
+                          >
+                            <LuPlus size={14} />
+                            Crear razón social
+                          </Button>
+                        </HStack>
+                      </Stack>
+                    </Box>
+                  )}
+
+                  {activeRightPanel === 'rep' && (
+                    <Box
+                      p={5}
+                      borderRadius="16px"
+                      bg={UI_TOKENS.subCardBg}
+                      border="1px solid"
+                      borderColor={UI_TOKENS.border}
+                    >
+                      <Flex justify="space-between" align="flex-start" mb={4}>
+                        <Box>
+                          <Text fontFamily="body" fontWeight="600" fontSize="sm" color={UI_TOKENS.headingColor}>
+                            Nuevo representante legal
+                          </Text>
+                          <Text fontSize="xs" color={UI_TOKENS.textMuted} mt={0.5}>
+                            Se asignará como único representante legal del operador.
+                          </Text>
+                        </Box>
+                        <IconButton
+                          aria-label="Cerrar panel"
+                          size="xs"
+                          variant="plain"
+                          borderRadius="full"
+                          bg="white"
+                          border="1px solid"
+                          borderColor={UI_TOKENS.border}
+                          onClick={() => {
+                            resetInlineRepFields()
+                            setActiveRightPanel(null)
+                          }}
+                        >
+                          <LuX size={14} />
+                        </IconButton>
+                      </Flex>
+
+                      <Stack gap={3.5}>
+                        {newRepError && (
+                          <Box p={2.5} borderRadius="10px" bg={UI_TOKENS.errorBg} color={UI_TOKENS.errorText} fontSize="xs" fontWeight="600">
+                            {newRepError}
+                          </Box>
+                        )}
+
+                        <Field.Root required>
+                          <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                            Nombre completo
+                          </Field.Label>
+                          <Input
+                            h="40px"
+                            bg="white"
+                            borderRadius="12px"
+                            borderColor={UI_TOKENS.border}
+                            value={newRepNombre}
+                            onChange={(e) => {
+                              setNewRepError('')
+                              setNewRepNombre(e.target.value)
+                            }}
+                            placeholder="Ej. Carlos Alberto Restrepo"
+                          />
+                        </Field.Root>
+
+                        <Field.Root required>
+                          <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                            Correo electrónico
+                          </Field.Label>
+                          <Input
+                            h="40px"
+                            bg="white"
+                            borderRadius="12px"
+                            borderColor={UI_TOKENS.border}
+                            value={newRepCorreo}
+                            onChange={(e) => {
+                              setNewRepError('')
+                              setNewRepCorreo(e.target.value)
+                            }}
+                            placeholder="c.restrepo@empresa.co"
+                          />
+                        </Field.Root>
+
+                        <Field.Root>
+                          <Field.Label fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor}>
+                            Teléfono de contacto
+                          </Field.Label>
+                          <Input
+                            h="40px"
+                            bg="white"
+                            borderRadius="12px"
+                            borderColor={UI_TOKENS.border}
+                            value={newRepTelefono}
+                            onChange={(e) => setNewRepTelefono(e.target.value)}
+                            placeholder="+57 310 456 7890"
+                          />
+                        </Field.Root>
+
+                        <HStack justify="flex-end" pt={2} gap={2}>
+                          <Button
+                            size="sm"
+                            h="36px"
+                            px={4}
+                            borderRadius="full"
+                            variant="outline"
+                            bg="white"
+                            onClick={() => {
+                              resetInlineRepFields()
+                              setActiveRightPanel(null)
+                            }}
+                          >
+                            Cancelar
+                          </Button>
+                          <Button
+                            size="sm"
+                            h="36px"
+                            px={5}
+                            borderRadius="full"
+                            bg={UI_TOKENS.darkPill}
+                            color="white"
+                            _hover={{ bg: UI_TOKENS.darkPillHover }}
+                            onClick={handleCreateInlineRep}
+                          >
+                            <LuCheck size={14} />
+                            Asignar representante
+                          </Button>
+                        </HStack>
+                      </Stack>
+                    </Box>
+                  )}
+                </Grid>
+
+                {/* MODO EDICIÓN DE UNIDAD UNIFICADA EXISTENTE */}
+                {mode === 'edit-unified' && (
+                  <>
+                    <Checkbox.Root
+                      colorPalette="orange"
+                      checked={soloNombreEstacion}
+                      onCheckedChange={(e) => {
+                        setDirty(true)
+                        setSoloNombreEstacion(Boolean(e.checked))
+                      }}
+                    >
+                      <Checkbox.HiddenInput />
+                      <Checkbox.Control>
+                        <Checkbox.Indicator />
+                      </Checkbox.Control>
+                      <Checkbox.Label fontSize="sm">
+                        Aplicar cambio de nombre únicamente a la estación (conservar nombre legal en Operador y Razón Social)
+                      </Checkbox.Label>
+                    </Checkbox.Root>
+
+                    <Box pt={3} borderTop="1px solid" borderColor={UI_TOKENS.rowBorder}>
+                      <Text fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor} mb={3}>
+                        Datos fiscales
+                      </Text>
+                      <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
+                        <Field.Root required>
+                          <Field.Label>NIT</Field.Label>
+                          <Input
+                            value={nit}
+                            onChange={(e) => {
+                              setDirty(true)
+                              setNit(e.target.value)
+                            }}
+                            borderRadius="12px"
+                          />
+                        </Field.Root>
+                        <Field.Root>
+                          <Field.Label>Delegados (separados por coma)</Field.Label>
+                          <Input
+                            value={delegados}
+                            onChange={(e) => {
+                              setDirty(true)
+                              setDelegados(e.target.value)
+                            }}
+                            borderRadius="12px"
+                          />
+                        </Field.Root>
+                        <Field.Root required>
+                          <Field.Label>Departamento</Field.Label>
+                          <NativeSelect.Root>
+                            <NativeSelect.Field
+                              borderRadius="12px"
+                              value={departamento}
+                              onChange={(e) => {
+                                setDirty(true)
+                                setDepartamento(e.target.value)
+                                setCiudad('')
+                              }}
+                            >
+                              {Object.keys(DEPARTAMENTOS_COLOMBIA).map((dep) => (
+                                <option key={dep} value={dep}>{dep}</option>
+                              ))}
+                            </NativeSelect.Field>
+                            <NativeSelect.Indicator />
+                          </NativeSelect.Root>
+                        </Field.Root>
+                        <Field.Root required>
+                          <Field.Label>Ciudad</Field.Label>
+                          <NativeSelect.Root>
+                            <NativeSelect.Field
+                              borderRadius="12px"
+                              value={ciudad}
+                              onChange={(e) => {
+                                setDirty(true)
+                                setCiudad(e.target.value)
+                              }}
+                            >
+                              <option value="">Selecciona ciudad...</option>
+                              {editCities.map((c) => (
+                                <option key={c} value={c}>{c}</option>
+                              ))}
+                            </NativeSelect.Field>
+                            <NativeSelect.Indicator />
+                          </NativeSelect.Root>
+                        </Field.Root>
+                      </SimpleGrid>
+                    </Box>
+
+                    <Box pt={3} borderTop="1px solid" borderColor={UI_TOKENS.rowBorder}>
+                      <Text fontFamily="body" fontSize="sm" fontWeight="600" color={UI_TOKENS.headingColor} mb={3}>
+                        Datos de la estación
+                      </Text>
+                      <SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
+                        <Field.Root required>
+                          <Field.Label>Código PBL</Field.Label>
+                          <Input borderRadius="12px" value={pbl} onChange={(e) => { setDirty(true); setPbl(e.target.value) }} />
+                        </Field.Root>
+                        <Field.Root required>
+                          <Field.Label>Correo electrónico</Field.Label>
+                          <Input borderRadius="12px" value={correo} onChange={(e) => { setDirty(true); setCorreo(e.target.value) }} />
+                        </Field.Root>
+                        <Field.Root required>
+                          <Field.Label>Teléfono</Field.Label>
+                          <Input borderRadius="12px" value={telefono} onChange={(e) => { setDirty(true); setTelefono(e.target.value) }} />
+                        </Field.Root>
+                        <Field.Root required>
+                          <Field.Label>Dirección</Field.Label>
+                          <Input borderRadius="12px" value={direccion} onChange={(e) => { setDirty(true); setDireccion(e.target.value) }} />
+                        </Field.Root>
+                        <Field.Root required>
+                          <Field.Label>Latitud</Field.Label>
+                          <Input borderRadius="12px" type="number" step="any" value={lat} onChange={(e) => { setDirty(true); setLat(e.target.value) }} />
+                        </Field.Root>
+                        <Field.Root required>
+                          <Field.Label>Longitud</Field.Label>
+                          <Input borderRadius="12px" type="number" step="any" value={lng} onChange={(e) => { setDirty(true); setLng(e.target.value) }} />
+                        </Field.Root>
+                        <Field.Root>
+                          <Field.Label>Área</Field.Label>
+                          <NativeSelect.Root>
+                            <NativeSelect.Field borderRadius="12px" value={area} onChange={(e) => { setDirty(true); setArea(e.target.value) }}>
+                              {AREAS_CATALOG.map((a) => <option key={a} value={a}>{a}</option>)}
+                            </NativeSelect.Field>
+                            <NativeSelect.Indicator />
+                          </NativeSelect.Root>
+                        </Field.Root>
+                        <Field.Root>
+                          <Field.Label>Gestor Campaña (TM)</Field.Label>
+                          <NativeSelect.Root>
+                            <NativeSelect.Field borderRadius="12px" value={gestorCampana} onChange={(e) => { setDirty(true); setGestorCampana(e.target.value) }}>
+                              {GESTORES_TM_CATALOG.map((g) => <option key={g} value={g}>{g}</option>)}
+                            </NativeSelect.Field>
+                            <NativeSelect.Indicator />
+                          </NativeSelect.Root>
+                        </Field.Root>
+                        <Field.Root>
+                          <Field.Label>TM Líder</Field.Label>
+                          <NativeSelect.Root>
+                            <NativeSelect.Field borderRadius="12px" value={tmLider} onChange={(e) => { setDirty(true); setTmLider(e.target.value) }}>
+                              {TM_LIDERES_CATALOG.map((t) => <option key={t} value={t}>{t}</option>)}
+                            </NativeSelect.Field>
+                            <NativeSelect.Indicator />
+                          </NativeSelect.Root>
+                        </Field.Root>
+                        <Field.Root>
+                          <Field.Label>Área TM</Field.Label>
+                          <NativeSelect.Root>
+                            <NativeSelect.Field borderRadius="12px" value={areaTm} onChange={(e) => { setDirty(true); setAreaTm(e.target.value) }}>
+                              {AREAS_TM_CATALOG.map((a) => <option key={a} value={a}>{a}</option>)}
+                            </NativeSelect.Field>
+                            <NativeSelect.Indicator />
+                          </NativeSelect.Root>
+                        </Field.Root>
+                        <Field.Root>
+                          <Field.Label>Área Comercial</Field.Label>
+                          <NativeSelect.Root>
+                            <NativeSelect.Field borderRadius="12px" value={areaComercial} onChange={(e) => { setDirty(true); setAreaComercial(e.target.value) }}>
+                              {AREAS_COMERCIALES_CATALOG.map((a) => <option key={a} value={a}>{a}</option>)}
+                            </NativeSelect.Field>
+                            <NativeSelect.Indicator />
+                          </NativeSelect.Root>
+                        </Field.Root>
+                        <HStack gap={2}>
+                          <Field.Root>
+                            <Field.Label>Vendedores</Field.Label>
+                            <Input borderRadius="12px" type="number" min={0} value={cantidadVendedores} onChange={(e) => { setDirty(true); setCantidadVendedores(e.target.value) }} />
+                          </Field.Root>
+                          <Field.Root>
+                            <Field.Label>Canopies</Field.Label>
+                            <Input borderRadius="12px" type="number" min={0} value={cantidadCanopies} onChange={(e) => { setDirty(true); setCantidadCanopies(e.target.value) }} />
+                          </Field.Root>
+                        </HStack>
+                      </SimpleGrid>
+                    </Box>
+                  </>
+                )}
+              </Stack>
+            </Dialog.Body>
+
+            <Dialog.Footer>
+              <Button variant="outline" borderRadius="full" onClick={requestClose}>
+                Volver
+              </Button>
+              <Button
+                borderRadius="full"
+                bg={UI_TOKENS.brandOrange}
+                color="white"
+                disabled={mode === 'create' && totalLinkedRsCount < 1}
+                _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                onClick={handleSave}
+              >
+                {mode === 'create' ? 'Crear operador' : 'Guardar cambios'}
+              </Button>
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
+  )
+}
+
+export function PersonProfileDialog({
+  profile,
+  onClose,
+}: {
+  profile: PersonProfile | null
+  onClose: () => void
+}) {
+  if (!profile) return null
+
+  return (
+    <Dialog.Root
+      open={Boolean(profile)}
+      onOpenChange={(e) => {
+        if (!e.open) onClose()
+      }}
+      size="md"
+    >
+      <Portal>
+        <Dialog.Backdrop bg="rgba(24, 24, 27, 0.45)" backdropFilter="blur(3px)" />
+        <Dialog.Positioner zIndex={1900}>
+          <Dialog.Content borderRadius="24px" bg="white" border="1px solid" borderColor={UI_TOKENS.border}>
+            <Dialog.Header pb={2}>
+              <Flex justify="space-between" align="flex-start" w="full" gap={3}>
+                <HStack gap={3.5}>
+                  <Avatar.Root size="lg">
+                    <Avatar.Fallback
+                      name={profile.nombre}
+                      bg={UI_TOKENS.brandOrangeSoft}
+                      color={UI_TOKENS.brandOrange}
+                      fontWeight="700"
+                    />
+                  </Avatar.Root>
+                  <Box>
+                    <HStack gap={2} mb={0.5} flexWrap="wrap">
+                      <Dialog.Title fontFamily="heading" fontWeight="700" fontSize="xl" color={UI_TOKENS.headingColor}>
+                        {profile.nombre}
+                      </Dialog.Title>
+                      <StatusPill estado={profile.estado} />
+                    </HStack>
+                    <Text fontSize="sm" color={UI_TOKENS.textMuted} fontWeight="500">
+                      {profile.rol}
+                    </Text>
+                  </Box>
+                </HStack>
+
+                <IconButton
+                  aria-label="Cerrar perfil"
+                  size="xs"
+                  variant="plain"
+                  borderRadius="full"
+                  bg={UI_TOKENS.mutedBg}
+                  onClick={onClose}
+                >
+                  <LuX size={15} />
+                </IconButton>
+              </Flex>
+            </Dialog.Header>
+
+            <Dialog.Body>
+              <Stack gap={4}>
+                <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3}>
+                  <Box p={3.5} borderRadius="16px" bg={UI_TOKENS.subCardBg} border="1px solid" borderColor={UI_TOKENS.rowBorder}>
+                    <Text fontSize="xs" fontWeight="500" color={UI_TOKENS.textMuted} mb={1}>
+                      Correo electrónico
+                    </Text>
+                    <HStack gap={2} fontSize="sm" color={UI_TOKENS.textPrimary}>
+                      <LuMail size={15} color={UI_TOKENS.brandOrange} />
+                      <Text truncate>{profile.correo}</Text>
+                    </HStack>
+                  </Box>
+
+                  <Box p={3.5} borderRadius="16px" bg={UI_TOKENS.subCardBg} border="1px solid" borderColor={UI_TOKENS.rowBorder}>
+                    <Text fontSize="xs" fontWeight="500" color={UI_TOKENS.textMuted} mb={1}>
+                      Teléfono
+                    </Text>
+                    <HStack gap={2} fontSize="sm" color={UI_TOKENS.textPrimary}>
+                      <LuPhone size={15} color={UI_TOKENS.brandOrange} />
+                      <Text>{profile.telefono}</Text>
+                    </HStack>
+                  </Box>
+                </SimpleGrid>
+
+                <Box>
+                  <Text fontFamily="heading" fontWeight="700" fontSize="sm" color={UI_TOKENS.headingColor} mb={2.5}>
+                    Razones sociales y operadores vinculados ({profile.vinculos.length})
+                  </Text>
+                  {profile.vinculos.length === 0 ? (
+                    <Box p={4} borderRadius="14px" bg={UI_TOKENS.subCardBg} textAlign="center">
+                      <Text fontSize="xs" color={UI_TOKENS.textMuted}>
+                        Sin entidades vinculadas activas.
+                      </Text>
+                    </Box>
+                  ) : (
+                    <Stack gap={2} maxH="220px" overflowY="auto">
+                      {profile.vinculos.map((v) => (
+                        <Flex
+                          key={v.rsId}
+                          p={3}
+                          borderRadius="14px"
+                          bg={UI_TOKENS.subCardBg}
+                          border="1px solid"
+                          borderColor={UI_TOKENS.rowBorder}
+                          justify="space-between"
+                          align="center"
+                          gap={2}
+                        >
+                          <Box minW={0}>
+                            <Text fontWeight="600" fontSize="sm" color={UI_TOKENS.textPrimary} truncate>
+                              {v.rsNombre}
+                            </Text>
+                            <Text fontSize="xs" color={UI_TOKENS.textMuted} truncate>
+                              NIT {v.nit} · {v.ciudad} · Operador: {v.operadorNombre}
+                            </Text>
+                          </Box>
+                          <Badge
+                            size="sm"
+                            borderRadius="full"
+                            bg={UI_TOKENS.brandOrangeSoft}
+                            color={UI_TOKENS.brandOrange}
+                            textTransform="none"
+                            flexShrink={0}
+                          >
+                            {v.relacion}
+                          </Badge>
+                        </Flex>
+                      ))}
+                    </Stack>
+                  )}
+                </Box>
+              </Stack>
+            </Dialog.Body>
+
+            <Dialog.Footer>
+              <Button variant="outline" borderRadius="full" onClick={onClose}>
+                Cerrar
+              </Button>
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
+  )
+}
+
+export function RazonSocialFormDialog({
+  open,
+  initialOperadorId,
+  editingRs,
+  store,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean
+  initialOperadorId: string
+  editingRs?: RazonSocial
+  store: OperadoresStore
+  onClose: () => void
+  onSubmit: (data: Omit<RazonSocial, 'id' | 'estado' | 'inactivoPorHerencia'>) => void
+}) {
+  const [dirty, setDirty] = useState(false)
+  const [operadorId, setOperadorId] = useState(editingRs?.operadorId ?? initialOperadorId)
+  const [nombre, setNombre] = useState(editingRs?.nombre ?? '')
+  const [nit, setNit] = useState(editingRs?.nit ?? '')
+  const [departamento, setDepartamento] = useState(editingRs?.departamento ?? '')
+  const [ciudad, setCiudad] = useState(editingRs?.ciudad ?? '')
+  const [delegados, setDelegados] = useState(editingRs?.delegados.join(', ') ?? '')
+  const [error, setError] = useState('')
+
+  const cities = departamento ? (DEPARTAMENTOS_COLOMBIA[departamento] ?? []) : []
+  const reassigned = Boolean(editingRs && editingRs.operadorId !== operadorId)
+
+  const requestClose = () => {
+    if (confirmDiscardIfDirty(dirty)) onClose()
+  }
+
+  const handleSave = () => {
+    if (nombre.trim().length < 3 || !nit.trim() || !departamento || !ciudad || !operadorId) {
+      setError('Completa Nombre (mín. 3 caracteres), NIT, Departamento, Ciudad y Operador.')
+      return
+    }
+    const dupNit = store.razonesSociales.some(
+      (r) =>
+        r.estado !== 'eliminado' &&
+        r.id !== editingRs?.id &&
+        normalizeSearchToken(r.nit) === normalizeSearchToken(nit),
+    )
+    if (dupNit) {
+      setError('Este NIT ya pertenece a otra Razón Social en Zona D.')
+      return
+    }
+    onSubmit({
+      operadorId,
+      nombre: nombre.trim(),
+      nit: nit.trim(),
+      departamento,
+      ciudad,
+      delegados: delegados
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    })
+  }
+
+  return (
+    <Dialog.Root open={open} onOpenChange={(e) => { if (!e.open) requestClose() }}>
+      <Portal>
+        <Dialog.Backdrop bg="rgba(24, 24, 27, 0.45)" backdropFilter="blur(3px)" />
+        <Dialog.Positioner>
+          <Dialog.Content borderRadius="24px" bg="white" border="1px solid" borderColor={UI_TOKENS.border}>
+            <Dialog.Header>
+              <Dialog.Title fontFamily="heading" fontWeight="700" fontSize="xl" color={UI_TOKENS.headingColor}>
+                {editingRs ? 'Editar Razón Social' : 'Crear Razón Social'}
+              </Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body>
+              <Stack gap={3.5}>
+                {error && (
+                  <Box p={3} borderRadius="12px" bg={UI_TOKENS.errorBg} color={UI_TOKENS.errorText} fontSize="sm">
+                    {error}
+                  </Box>
+                )}
+                {reassigned && (
+                  <Box p={3} borderRadius="12px" bg={UI_TOKENS.warningBg} color={UI_TOKENS.warningText} fontSize="xs" fontWeight="600">
+                    Advertencia: Reasignar de Operador recalculará en tiempo real las métricas y permisos de las EDS asociadas.
+                  </Box>
+                )}
+                <Field.Root required>
+                  <Field.Label>Operador Padre</Field.Label>
+                  <NativeSelect.Root>
+                    <NativeSelect.Field
+                      borderRadius="12px"
+                      value={operadorId}
+                      onChange={(e) => {
+                        setDirty(true)
+                        setOperadorId(e.target.value)
+                      }}
+                    >
+                      {getVisibleOperadores(store).map((op) => (
+                        <option key={op.id} value={op.id}>{op.nombre}</option>
+                      ))}
+                    </NativeSelect.Field>
+                    <NativeSelect.Indicator />
+                  </NativeSelect.Root>
+                </Field.Root>
+                <Field.Root required>
+                  <Field.Label>Razón Social</Field.Label>
+                  <Input borderRadius="12px" value={nombre} onChange={(e) => { setDirty(true); setNombre(e.target.value) }} />
+                </Field.Root>
+                <Field.Root required>
+                  <Field.Label>NIT</Field.Label>
+                  <Input borderRadius="12px" value={nit} onChange={(e) => { setDirty(true); setNit(e.target.value) }} placeholder="900.444.221-1" />
+                </Field.Root>
+                <SimpleGrid columns={2} gap={3}>
+                  <Field.Root required>
+                    <Field.Label>Departamento</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field
+                        borderRadius="12px"
+                        value={departamento}
+                        onChange={(e) => {
+                          setDirty(true)
+                          setDepartamento(e.target.value)
+                          setCiudad('')
+                        }}
+                      >
+                        <option value="">Selecciona...</option>
+                        {Object.keys(DEPARTAMENTOS_COLOMBIA).map((dep) => (
+                          <option key={dep} value={dep}>{dep}</option>
+                        ))}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+                  <Field.Root required>
+                    <Field.Label>Ciudad</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field
+                        borderRadius="12px"
+                        disabled={!departamento}
+                        value={ciudad}
+                        onChange={(e) => {
+                          setDirty(true)
+                          setCiudad(e.target.value)
+                        }}
+                      >
+                        <option value="">Selecciona...</option>
+                        {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+                </SimpleGrid>
+                <Field.Root>
+                  <Field.Label>Delegados (separados por coma)</Field.Label>
+                  <Input borderRadius="12px" value={delegados} onChange={(e) => { setDirty(true); setDelegados(e.target.value) }} />
+                </Field.Root>
+              </Stack>
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Button variant="outline" borderRadius="full" onClick={requestClose}>Volver</Button>
+              <Button
+                borderRadius="full"
+                bg={UI_TOKENS.brandOrange}
+                color="white"
+                _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                onClick={handleSave}
+              >
+                Guardar Razón Social
+              </Button>
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
+  )
+}
+
+export function EdsFormDialog({
+  open,
+  initialOperadorId,
+  initialRsId,
+  editingEds,
+  store,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean
+  initialOperadorId: string
+  initialRsId: string
+  editingEds?: Eds
+  store: OperadoresStore
+  onClose: () => void
+  onSubmit: (
+    data: Omit<Eds, 'id' | 'estado' | 'inactivoPorHerencia' | 'campanasActivas'>,
+  ) => void
+}) {
+  const [dirty, setDirty] = useState(false)
+  const [operadorId, setOperadorId] = useState(editingEds?.operadorId ?? initialOperadorId)
+  const availableRs = getVisibleRsByOperador(store, operadorId)
+  const [razonSocialId, setRazonSocialId] = useState(
+    editingEds?.razonSocialId ?? initialRsId ?? availableRs[0]?.id ?? '',
+  )
+  const [nombre, setNombre] = useState(editingEds?.nombre ?? '')
+  const [pbl, setPbl] = useState(editingEds?.pbl ?? '')
+  const [correo, setCorreo] = useState(editingEds?.correo ?? '')
+  const [telefono, setTelefono] = useState(editingEds?.telefono ?? '')
+  const [direccion, setDireccion] = useState(editingEds?.direccion ?? '')
+  const [ciudad, setCiudad] = useState(editingEds?.ciudad ?? 'Bogotá')
+  const [lat, setLat] = useState(String(editingEds?.coordenadas.lat ?? 4.65))
+  const [lng, setLng] = useState(String(editingEds?.coordenadas.lng ?? -74.08))
+  const [area, setArea] = useState(editingEds?.area ?? AREAS_CATALOG[0])
+  const [areaTm, setAreaTm] = useState(editingEds?.areaTm ?? AREAS_TM_CATALOG[0])
+  const [areaComercial, setAreaComercial] = useState(
+    editingEds?.areaComercial ?? AREAS_COMERCIALES_CATALOG[0],
+  )
+  const [gestorCampana, setGestorCampana] = useState(
+    editingEds?.gestorCampana ?? GESTORES_TM_CATALOG[0],
+  )
+  const [tmLider, setTmLider] = useState(editingEds?.tmLider ?? TM_LIDERES_CATALOG[0])
+  const [cantidadVendedores, setCantidadVendedores] = useState(
+    String(editingEds?.cantidadVendedores ?? 10),
+  )
+  const [cantidadCanopies, setCantidadCanopies] = useState(
+    String(editingEds?.cantidadCanopies ?? 2),
+  )
+  const [programaId, setProgramaId] = useState(editingEds?.programasAfiliados[0]?.id ?? '')
+  const [error, setError] = useState('')
+
+  const requestClose = () => {
+    if (confirmDiscardIfDirty(dirty)) onClose()
+  }
+
+  const handleSave = () => {
+    if (!nombre.trim() || !pbl.trim() || !razonSocialId || !direccion.trim() || !ciudad.trim()) {
+      setError('Completa Nombre, PBL, Razón Social, Dirección y Ciudad.')
+      return
+    }
+    const dupPbl = store.estaciones.some(
+      (e) =>
+        e.estado !== 'eliminado' &&
+        e.id !== editingEds?.id &&
+        normalizeSearchToken(e.pbl) === normalizeSearchToken(pbl),
+    )
+    if (dupPbl) {
+      setError('El código PBL ya se encuentra asignado a otra EDS.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())) {
+      setError('Ingresa un correo electrónico válido.')
+      return
+    }
+    const digits = telefono.replace(/\D/g, '')
+    if (digits.length < 7 || digits.length > 15) {
+      setError('El teléfono debe tener entre 7 y 15 dígitos.')
+      return
+    }
+    const nLat = Number(lat)
+    const nLng = Number(lng)
+    if (Number.isNaN(nLat) || nLat < -90 || nLat > 90 || Number.isNaN(nLng) || nLng < -180 || nLng > 180) {
+      setError('Coordenadas inválidas: Latitud [-90, 90], Longitud [-180, 180].')
+      return
+    }
+    const chosenProg = PROGRAMAS_DISPONIBLES.find((p) => p.id === programaId)
+    onSubmit({
+      operadorId,
+      razonSocialId,
+      nombre: nombre.trim(),
+      pbl: pbl.trim(),
+      correo: correo.trim(),
+      telefono: telefono.trim(),
+      direccion: direccion.trim(),
+      ciudad: ciudad.trim(),
+      coordenadas: { lat: nLat, lng: nLng },
+      area,
+      areaTm,
+      areaComercial,
+      gestorCampana,
+      tmLider,
+      cantidadVendedores: Math.max(0, Number(cantidadVendedores) || 0),
+      cantidadCanopies: Math.max(0, Number(cantidadCanopies) || 0),
+      programasAfiliados: editingEds
+        ? editingEds.programasAfiliados
+        : chosenProg
+          ? [chosenProg]
+          : [],
+    })
+  }
+
+  return (
+    <Dialog.Root open={open} onOpenChange={(e) => { if (!e.open) requestClose() }} size="xl">
+      <Portal>
+        <Dialog.Backdrop bg="rgba(24, 24, 27, 0.45)" backdropFilter="blur(3px)" />
+        <Dialog.Positioner>
+          <Dialog.Content
+            w="95vw"
+            maxW="900px"
+            borderRadius="24px"
+            bg="white"
+            border="1px solid"
+            borderColor={UI_TOKENS.border}
+          >
+            <Dialog.Header>
+              <Dialog.Title fontFamily="heading" fontWeight="700" fontSize="xl" color={UI_TOKENS.headingColor}>
+                {editingEds ? 'Editar Estación de Servicio (EDS)' : 'Añadir Estación de Servicio (EDS)'}
+              </Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body maxH="68vh" overflowY="auto">
+              <Stack gap={4}>
+                {error && (
+                  <Box p={3} borderRadius="12px" bg={UI_TOKENS.errorBg} color={UI_TOKENS.errorText} fontSize="sm">
+                    {error}
+                  </Box>
+                )}
+                <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
+                  <Field.Root required>
+                    <Field.Label>Operador</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field
+                        borderRadius="12px"
+                        value={operadorId}
+                        onChange={(e) => {
+                          const nextOp = e.target.value
+                          setDirty(true)
+                          setOperadorId(nextOp)
+                          const nextRs = getVisibleRsByOperador(store, nextOp)
+                          setRazonSocialId(nextRs[0]?.id ?? '')
+                        }}
+                      >
+                        {getVisibleOperadores(store).map((op) => (
+                          <option key={op.id} value={op.id}>{op.nombre}</option>
+                        ))}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+
+                  <Field.Root required>
+                    <Field.Label>Razón Social (en cascada)</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field
+                        borderRadius="12px"
+                        value={razonSocialId}
+                        onChange={(e) => {
+                          setDirty(true)
+                          setRazonSocialId(e.target.value)
+                        }}
+                      >
+                        <option value="">Selecciona Razón Social...</option>
+                        {availableRs.map((r) => (
+                          <option key={r.id} value={r.id}>{r.nombre} ({r.nit})</option>
+                        ))}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+
+                  <Field.Root required>
+                    <Field.Label>Nombre EDS</Field.Label>
+                    <Input borderRadius="12px" value={nombre} onChange={(e) => { setDirty(true); setNombre(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root required>
+                    <Field.Label>Código PBL</Field.Label>
+                    <Input borderRadius="12px" value={pbl} onChange={(e) => { setDirty(true); setPbl(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root required>
+                    <Field.Label>Correo</Field.Label>
+                    <Input borderRadius="12px" value={correo} onChange={(e) => { setDirty(true); setCorreo(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root required>
+                    <Field.Label>Teléfono</Field.Label>
+                    <Input borderRadius="12px" value={telefono} onChange={(e) => { setDirty(true); setTelefono(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root required>
+                    <Field.Label>Dirección</Field.Label>
+                    <Input borderRadius="12px" value={direccion} onChange={(e) => { setDirty(true); setDireccion(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root required>
+                    <Field.Label>Ciudad</Field.Label>
+                    <Input borderRadius="12px" value={ciudad} onChange={(e) => { setDirty(true); setCiudad(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root required>
+                    <Field.Label>Latitud</Field.Label>
+                    <Input borderRadius="12px" type="number" step="any" value={lat} onChange={(e) => { setDirty(true); setLat(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root required>
+                    <Field.Label>Longitud</Field.Label>
+                    <Input borderRadius="12px" type="number" step="any" value={lng} onChange={(e) => { setDirty(true); setLng(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root>
+                    <Field.Label>Área</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field borderRadius="12px" value={area} onChange={(e) => { setDirty(true); setArea(e.target.value) }}>
+                        {AREAS_CATALOG.map((a) => <option key={a} value={a}>{a}</option>)}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+                  <Field.Root>
+                    <Field.Label>Área TM</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field borderRadius="12px" value={areaTm} onChange={(e) => { setDirty(true); setAreaTm(e.target.value) }}>
+                        {AREAS_TM_CATALOG.map((a) => <option key={a} value={a}>{a}</option>)}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+                  <Field.Root>
+                    <Field.Label>Área Comercial</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field borderRadius="12px" value={areaComercial} onChange={(e) => { setDirty(true); setAreaComercial(e.target.value) }}>
+                        {AREAS_COMERCIALES_CATALOG.map((a) => <option key={a} value={a}>{a}</option>)}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+                  <Field.Root>
+                    <Field.Label>Gestor de Campaña (TM)</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field borderRadius="12px" value={gestorCampana} onChange={(e) => { setDirty(true); setGestorCampana(e.target.value) }}>
+                        {GESTORES_TM_CATALOG.map((g) => <option key={g} value={g}>{g}</option>)}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+                  <Field.Root>
+                    <Field.Label>TM Líder</Field.Label>
+                    <NativeSelect.Root>
+                      <NativeSelect.Field borderRadius="12px" value={tmLider} onChange={(e) => { setDirty(true); setTmLider(e.target.value) }}>
+                        {TM_LIDERES_CATALOG.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Field.Root>
+                  {!editingEds && (
+                    <Field.Root>
+                      <Field.Label>Programa Afiliado Inicial (opcional)</Field.Label>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field borderRadius="12px" value={programaId} onChange={(e) => { setDirty(true); setProgramaId(e.target.value) }}>
+                          <option value="">Sin programa inicial</option>
+                          {PROGRAMAS_DISPONIBLES.map((p) => (
+                            <option key={p.id} value={p.id}>{p.nombre}</option>
+                          ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                    </Field.Root>
+                  )}
+                  <Field.Root>
+                    <Field.Label>Cant. Vendedores</Field.Label>
+                    <Input borderRadius="12px" type="number" min={0} value={cantidadVendedores} onChange={(e) => { setDirty(true); setCantidadVendedores(e.target.value) }} />
+                  </Field.Root>
+                  <Field.Root>
+                    <Field.Label>Cant. Canopies</Field.Label>
+                    <Input borderRadius="12px" type="number" min={0} value={cantidadCanopies} onChange={(e) => { setDirty(true); setCantidadCanopies(e.target.value) }} />
+                  </Field.Root>
+                </SimpleGrid>
+              </Stack>
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Button variant="outline" borderRadius="full" onClick={requestClose}>Volver</Button>
+              <Button
+                borderRadius="full"
+                bg={UI_TOKENS.brandOrange}
+                color="white"
+                _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                onClick={handleSave}
+              >
+                Guardar EDS
+              </Button>
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
+  )
+}
+
+export function StatusConfirmDialog({
+  target,
+  store,
+  onClose,
+  onConfirm,
+}: {
+  target: { level: 'operador' | 'rs' | 'eds'; id: string; nombre: string; currentStatus: 'activo' | 'inactivo' } | null
+  store: OperadoresStore
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  if (!target) return null
+  const deactivating = target.currentStatus === 'activo'
+
+  let impactText = ''
+  if (target.level === 'operador') {
+    const rsCount = getVisibleRsByOperador(store, target.id).length
+    const edsList = getVisibleEdsByOperador(store, target.id)
+    const campaigns = edsList.reduce((a, b) => a + b.campanasActivas, 0)
+    impactText = deactivating
+      ? `Impactará en cascada a ${rsCount} Razón(es) Social(es) y ${edsList.length} EDS asociadas${campaigns > 0 ? ` (Atención: ${campaigns} campaña(s) activa(s))` : ''}.`
+      : 'Activará las entidades marcadas por herencia, respetando las EDS desactivadas manualmente.'
+  } else if (target.level === 'rs') {
+    const edsList = getVisibleEdsByRs(store, target.id)
+    impactText = deactivating
+      ? `Se suspenderán por herencia ${edsList.filter((e) => e.estado === 'activo').length} EDS activas vinculadas.`
+      : 'Se activarán las EDS suspendidas por herencia de esta Razón Social.'
+  } else {
+    const eds = store.estaciones.find((e) => e.id === target.id)
+    impactText = deactivating
+      ? `La estación quedará suspendida de forma manual${eds && eds.campanasActivas > 0 ? ` (posee ${eds.campanasActivas} campaña(s) activa(s))` : ''}.`
+      : 'La estación volverá a estado activo inmediatamente.'
+  }
+
+  return (
+    <Dialog.Root open={Boolean(target)} onOpenChange={(e) => { if (!e.open) onClose() }}>
+      <Portal>
+        <Dialog.Backdrop bg="rgba(24, 24, 27, 0.45)" backdropFilter="blur(3px)" />
+        <Dialog.Positioner>
+          <Dialog.Content borderRadius="24px" bg="white" border="1px solid" borderColor={UI_TOKENS.border}>
+            <Dialog.Header>
+              <Dialog.Title fontFamily="heading" fontWeight="700" fontSize="xl" color={UI_TOKENS.headingColor}>
+                {deactivating ? 'Desactivar' : 'Activar'} {target.nombre}
+              </Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body>
+              <Text fontSize="sm" color={UI_TOKENS.textMuted}>{impactText}</Text>
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Button variant="outline" borderRadius="full" onClick={onClose}>Volver</Button>
+              <Button
+                borderRadius="full"
+                bg={deactivating ? UI_TOKENS.brandOrange : UI_TOKENS.darkPill}
+                color="white"
+                _hover={{ bg: deactivating ? UI_TOKENS.brandOrangeHover : UI_TOKENS.darkPillHover }}
+                onClick={onConfirm}
+              >
+                {deactivating ? 'Desactivar' : 'Activar'}
+              </Button>
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
+  )
+}
+
+export function DeleteConfirmDialog({
+  target,
+  store,
+  onClose,
+  onConfirm,
+}: {
+  target: { level: 'operador' | 'rs' | 'eds'; id: string; nombre: string } | null
+  store: OperadoresStore
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const [typedName, setTypedName] = useState('')
+
+  if (!target) return null
+  const blockReason = checkDeleteBlockReason(store, target.level, target.id)
+  const requiresExactName = target.level === 'operador'
+  const matchesName = !requiresExactName || typedName.trim() === target.nombre.trim()
+
+  return (
+    <Dialog.Root open={Boolean(target)} onOpenChange={(e) => { if (!e.open) onClose() }}>
+      <Portal>
+        <Dialog.Backdrop bg="rgba(24, 24, 27, 0.45)" backdropFilter="blur(3px)" />
+        <Dialog.Positioner>
+          <Dialog.Content borderRadius="24px" bg="white" border="1px solid" borderColor={UI_TOKENS.border}>
+            <Dialog.Header>
+              <HStack gap={2}>
+                <LuShieldAlert color={UI_TOKENS.errorText} size={20} />
+                <Dialog.Title fontFamily="heading" fontWeight="700" fontSize="xl" color={UI_TOKENS.headingColor}>
+                  Eliminar {target.nombre}
+                </Dialog.Title>
+              </HStack>
+            </Dialog.Header>
+            <Dialog.Body>
+              {blockReason ? (
+                <Box p={4} borderRadius="16px" bg={UI_TOKENS.errorBg} color={UI_TOKENS.errorText} fontSize="sm" fontWeight="600">
+                  {blockReason}
+                </Box>
+              ) : (
+                <Stack gap={3} w="full">
+                  <Text fontSize="sm" color={UI_TOKENS.textMuted} w="full">
+                    Se eliminará el registro y sus entidades asociadas. Esta acción no se puede deshacer.
+                  </Text>
+                  {requiresExactName && (
+                    <Field.Root required w="full">
+                      <Field.Label w="full" display="block" fontSize="sm">
+                        Escribe exactamente <b>{target.nombre}</b> para confirmar:
+                      </Field.Label>
+                      <Input
+                        w="full"
+                        value={typedName}
+                        onChange={(e) => setTypedName(e.target.value)}
+                        placeholder={target.nombre}
+                        borderRadius="12px"
+                      />
+                    </Field.Root>
+                  )}
+                </Stack>
+              )}
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Button variant="outline" borderRadius="full" onClick={onClose}>Volver</Button>
+              <Button
+                borderRadius="full"
+                bg={UI_TOKENS.errorText}
+                color="white"
+                disabled={Boolean(blockReason) || !matchesName}
+                onClick={onConfirm}
+              >
+                Eliminar
+              </Button>
+            </Dialog.Footer>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
+  )
+}
