@@ -16,6 +16,7 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  chakra,
 } from '@chakra-ui/react'
 import {
   LuArrowLeft,
@@ -836,8 +837,7 @@ export function OperadorFormDialog({
                               >
                                 <LuLayers size={12} />
                                 <Text as="span">{draft.nombre} · NIT {draft.nit}</Text>
-                                <Box
-                                  as="button"
+                                <chakra.button
                                   type="button"
                                   cursor="pointer"
                                   display="inline-flex"
@@ -850,7 +850,7 @@ export function OperadorFormDialog({
                                   }}
                                 >
                                   <LuX size={12} />
-                                </Box>
+                                </chakra.button>
                               </HStack>
                             ))}
 
@@ -870,9 +870,8 @@ export function OperadorFormDialog({
                                   gap={1.5}
                                 >
                                   <Text as="span">{rsObj.nombre}</Text>
-                                  <Box
-                                    as="button"
-                                    type="button"
+                                  <chakra.button
+                                  type="button"
                                     cursor="pointer"
                                     display="inline-flex"
                                     color={UI_TOKENS.textMuted}
@@ -880,7 +879,7 @@ export function OperadorFormDialog({
                                     onClick={() => toggleExistingRs(rsObj.id)}
                                   >
                                     <LuX size={12} />
-                                  </Box>
+                                  </chakra.button>
                                 </HStack>
                               )
                             })}
@@ -1015,8 +1014,7 @@ export function OperadorFormDialog({
                               >
                                 <LuUser size={12} />
                                 <Text as="span">{dealer.nombre}</Text>
-                                <Box
-                                  as="button"
+                                <chakra.button
                                   type="button"
                                   cursor="pointer"
                                   display="inline-flex"
@@ -1024,7 +1022,7 @@ export function OperadorFormDialog({
                                   onClick={() => removeDealerByName(dealer.nombre)}
                                 >
                                   <LuX size={12} />
-                                </Box>
+                                </chakra.button>
                               </HStack>
                             ))}
                           </Flex>
@@ -1373,11 +1371,10 @@ export function OperadorFormDialog({
 
                           <Box>
                             <Text {...SUB_LABEL_PROPS}>Ciudad</Text>
-                            <NativeSelect.Root>
+                            <NativeSelect.Root disabled={!inlineDep}>
                               <NativeSelect.Field
                                 {...SELECT_FIELD_PROPS}
                                 value={inlineCiudad}
-                                disabled={!inlineDep}
                                 onChange={(e) => {
                                   setInlineError('')
                                   setInlineCiudad(e.target.value)
@@ -2232,10 +2229,9 @@ export function RazonSocialFormDialog({
 
                         <Box>
                           <Text {...SUB_LABEL_PROPS}>Ciudad</Text>
-                          <NativeSelect.Root>
+                          <NativeSelect.Root disabled={!departamento}>
                             <NativeSelect.Field
                               {...SELECT_FIELD_PROPS}
-                              disabled={!departamento}
                               value={ciudad}
                               onChange={(e) => {
                                 setDirty(true)
@@ -2303,8 +2299,7 @@ export function RazonSocialFormDialog({
                               >
                                 <LuFuel size={12} />
                                 <Text as="span">{draft.nombre} · {draft.pbl}</Text>
-                                <Box
-                                  as="button"
+                                <chakra.button
                                   type="button"
                                   cursor="pointer"
                                   display="inline-flex"
@@ -2317,7 +2312,7 @@ export function RazonSocialFormDialog({
                                   }}
                                 >
                                   <LuX size={12} />
-                                </Box>
+                                </chakra.button>
                               </HStack>
                             ))}
 
@@ -2337,9 +2332,8 @@ export function RazonSocialFormDialog({
                                   gap={1.5}
                                 >
                                   <Text as="span">{edsObj.nombre} · {edsObj.pbl}</Text>
-                                  <Box
-                                    as="button"
-                                    type="button"
+                                  <chakra.button
+                                  type="button"
                                     cursor="pointer"
                                     display="inline-flex"
                                     color={UI_TOKENS.textMuted}
@@ -2347,7 +2341,7 @@ export function RazonSocialFormDialog({
                                     onClick={() => toggleEds(edsObj.id)}
                                   >
                                     <LuX size={12} />
-                                  </Box>
+                                  </chakra.button>
                                 </HStack>
                               )
                             })}
@@ -2466,8 +2460,7 @@ export function RazonSocialFormDialog({
                               >
                                 <LuUser size={12} />
                                 <Text as="span">{draft.nombre}</Text>
-                                <Box
-                                  as="button"
+                                <chakra.button
                                   type="button"
                                   cursor="pointer"
                                   display="inline-flex"
@@ -2480,7 +2473,7 @@ export function RazonSocialFormDialog({
                                   }}
                                 >
                                   <LuX size={12} />
-                                </Box>
+                                </chakra.button>
                               </HStack>
                             ))}
 
@@ -2500,9 +2493,8 @@ export function RazonSocialFormDialog({
                                   gap={1.5}
                                 >
                                   <Text as="span">{uObj.nombre}</Text>
-                                  <Box
-                                    as="button"
-                                    type="button"
+                                  <chakra.button
+                                  type="button"
                                     cursor="pointer"
                                     display="inline-flex"
                                     color={UI_TOKENS.textMuted}
@@ -2510,7 +2502,7 @@ export function RazonSocialFormDialog({
                                     onClick={() => toggleUser(uObj.id)}
                                   >
                                     <LuX size={12} />
-                                  </Box>
+                                  </chakra.button>
                                 </HStack>
                               )
                             })}
