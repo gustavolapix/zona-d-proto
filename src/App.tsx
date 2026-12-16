@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import {
   Box,
   Button,
@@ -58,22 +58,65 @@ import {
 import {
   TopNavBar,
   type SearchJumpTarget,
+  type ZonaDModuleId,
 } from './features/operadores/components/TopBarAndSearch'
-import { OperativeSidebar } from './features/operadores/components/Sidebars'
-import {
-  DeleteConfirmDialog,
-  EdsFormDialog,
-  ExportDialog,
-  OperadorFormDialog,
-  PersonProfileDialog,
-  RazonSocialFormDialog,
-  RelatedUsersDialog,
-  StatusConfirmDialog,
-  type ExportDialogContext,
-  type InlineDealerDraft,
-  type OperadorModalPayload,
-  type RazonSocialModalPayload,
+import type {
+  ExportDialogContext,
+  InlineDealerDraft,
+  OperadorModalPayload,
+  RazonSocialModalPayload,
 } from './features/operadores/components/Modals'
+
+const CampanasModule = lazy(() =>
+  import('./features/campanas/components/CampanasModule').then((m) => ({
+    default: m.CampanasModule,
+  })),
+)
+const OperativeSidebar = lazy(() =>
+  import('./features/operadores/components/Sidebars').then((m) => ({
+    default: m.OperativeSidebar,
+  })),
+)
+const OperadorFormDialog = lazy(() =>
+  import('./features/operadores/components/Modals').then((m) => ({
+    default: m.OperadorFormDialog,
+  })),
+)
+const RazonSocialFormDialog = lazy(() =>
+  import('./features/operadores/components/Modals').then((m) => ({
+    default: m.RazonSocialFormDialog,
+  })),
+)
+const EdsFormDialog = lazy(() =>
+  import('./features/operadores/components/Modals').then((m) => ({
+    default: m.EdsFormDialog,
+  })),
+)
+const ExportDialog = lazy(() =>
+  import('./features/operadores/components/Modals').then((m) => ({
+    default: m.ExportDialog,
+  })),
+)
+const RelatedUsersDialog = lazy(() =>
+  import('./features/operadores/components/Modals').then((m) => ({
+    default: m.RelatedUsersDialog,
+  })),
+)
+const PersonProfileDialog = lazy(() =>
+  import('./features/operadores/components/Modals').then((m) => ({
+    default: m.PersonProfileDialog,
+  })),
+)
+const StatusConfirmDialog = lazy(() =>
+  import('./features/operadores/components/Modals').then((m) => ({
+    default: m.StatusConfirmDialog,
+  })),
+)
+const DeleteConfirmDialog = lazy(() =>
+  import('./features/operadores/components/Modals').then((m) => ({
+    default: m.DeleteConfirmDialog,
+  })),
+)
 
 if (import.meta.env.DEV) {
   runDomainSelfChecks()
@@ -118,6 +161,8 @@ function upsertDealersInUsers(
 
 export default function App() {
   const [store, setStore] = useState<OperadoresStore>(INITIAL_STORE)
+  const [activeModule, setActiveModule] = useState<ZonaDModuleId>('campanas')
+  const [campanasResetTick, setCampanasResetTick] = useState(0)
   const [statusFilter, setStatusFilter] = useState<'todos' | 'activo' | 'inactivo'>('todos')
   const [currentPage, setCurrentPage] = useState(1)
   const [opSort, setOpSort] = useState<{ key: OpSortKey; dir: SortDirection } | null>(null)
@@ -254,6 +299,7 @@ export default function App() {
       })
       return
     }
+    setActiveModule('operadores')
     setSidebarOpId(operadorId)
     setSidebarRsId(rsId ?? null)
     setSidebarEdsId(edsId ?? null)
@@ -539,20 +585,39 @@ export default function App() {
   }
 
   return (
-    <Box minH="100vh" w="full" p="20px">
+    <Flex direction="column" minH="100dvh" w="full" p="20px">
       <TopNavBar
         store={store}
+        activeModule={activeModule}
+        onSelectModule={(mod) => {
+          setActiveModule(mod)
+          setSidebarOpId(null)
+          setSidebarRsId(null)
+          setSidebarEdsId(null)
+        }}
         onSelectSearchResult={handleGlobalSearchJump}
         onSelectSearchUser={handleOpenPersonProfile}
-        onQuickCreateOperador={() => setOpModal({ mode: 'create' })}
+        onQuickCreateOperador={() => {
+          setActiveModule('operadores')
+          setOpModal({ mode: 'create' })
+        }}
         searchFocusSignal={sidebarOperador ? 0 : searchFocusTick}
         onGoRoot={() => {
           setSidebarOpId(null)
           setSidebarRsId(null)
           setSidebarEdsId(null)
+          if (activeModule === 'campanas') setCampanasResetTick((t) => t + 1)
         }}
       />
 
+      {activeModule === 'campanas' ? (
+        <Suspense fallback={null}>
+          <CampanasModule
+            operadoresStore={store}
+            resetSignal={campanasResetTick}
+          />
+        </Suspense>
+      ) : (
       <Box w="full" pt="24px">
         <Flex
           justify="space-between"
@@ -828,8 +893,11 @@ export default function App() {
           )}
         </Box>
       </Box>
+      )}
 
-      <OperativeSidebar
+      <Suspense fallback={null}>
+        {sidebarOperador && (
+          <OperativeSidebar
         open={Boolean(sidebarOperador)}
         operador={sidebarOperador}
         selectedRsId={sidebarRsId}
@@ -925,21 +993,26 @@ export default function App() {
             type: 'success',
           })
         }}
-      />
+          />
+        )}
 
-      <RelatedUsersDialog
+        {relatedUsersTarget && (
+          <RelatedUsersDialog
         target={relatedUsersTarget}
         onClose={() => setRelatedUsersTarget(null)}
-        onSelectUser={(u) => handleOpenPersonProfile(u)}
-      />
+            onSelectUser={(u) => handleOpenPersonProfile(u)}
+          />
+        )}
 
-      <PersonProfileDialog
+        {selectedPersonProfile && (
+          <PersonProfileDialog
         profile={selectedPersonProfile}
         onClose={() => setSelectedPersonProfile(null)}
-        onSelectVinculo={({ operadorId, rsId }) =>
-          handleGlobalSearchJump({ operadorId, rsId })
-        }
-      />
+            onSelectVinculo={({ operadorId, rsId }) =>
+              handleGlobalSearchJump({ operadorId, rsId })
+            }
+          />
+        )}
 
       {exportContext && (
         <ExportDialog
@@ -1013,7 +1086,8 @@ export default function App() {
         />
       )}
 
-      <StatusConfirmDialog
+        {statusTarget && (
+          <StatusConfirmDialog
         target={statusTarget}
         store={store}
         onClose={() => setStatusTarget(null)}
@@ -1034,9 +1108,10 @@ export default function App() {
               toaster.create({ title: 'Estado de EDS actualizado', type: 'success' })
             }
           }
-          setStatusTarget(null)
-        }}
-      />
+              setStatusTarget(null)
+            }}
+          />
+        )}
 
       {deleteTarget && (
         <DeleteConfirmDialog
@@ -1056,6 +1131,7 @@ export default function App() {
           }}
         />
       )}
-    </Box>
+      </Suspense>
+    </Flex>
   )
 }

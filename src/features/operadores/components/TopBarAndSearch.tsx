@@ -467,8 +467,12 @@ export function GlobalSearchBar({
   )
 }
 
+export type ZonaDModuleId = 'operadores' | 'campanas'
+
 interface TopNavBarProps {
   store: OperadoresStore
+  activeModule?: ZonaDModuleId
+  onSelectModule?: (mod: ZonaDModuleId) => void
   onSelectSearchResult: (target: SearchJumpTarget) => void
   onSelectSearchUser: (profile: PersonProfile) => void
   onQuickCreateOperador: () => void
@@ -478,15 +482,17 @@ interface TopNavBarProps {
 
 export function TopNavBar({
   store,
+  activeModule = 'operadores',
+  onSelectModule,
   onSelectSearchResult,
   onSelectSearchUser,
   onQuickCreateOperador,
   searchFocusSignal = 0,
   onGoRoot,
 }: TopNavBarProps) {
-  const navItems = [
-    { id: 'operadores', label: 'Operadores', active: true },
-    { id: 'campanas', label: 'Campañas y Promociones', active: false },
+  const navItems: { id: ZonaDModuleId | 'suministros'; label: string; active: boolean }[] = [
+    { id: 'operadores', label: 'Operadores', active: activeModule === 'operadores' },
+    { id: 'campanas', label: 'Campañas y Promociones', active: activeModule === 'campanas' },
     { id: 'suministros', label: 'Suministros y Materiales', active: false },
   ]
 
@@ -533,7 +539,13 @@ export function TopNavBar({
                 color: item.active ? 'white' : UI_TOKENS.textPrimary,
               }}
               onClick={() => {
-                if (item.active) onGoRoot()
+                if (item.id === 'operadores' || item.id === 'campanas') {
+                  if (item.id === activeModule) {
+                    onGoRoot()
+                  } else {
+                    onSelectModule?.(item.id)
+                  }
+                }
               }}
             >
               {item.label}

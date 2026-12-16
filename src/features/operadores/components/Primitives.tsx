@@ -287,6 +287,24 @@ export function StatusFilterBar({
           </Button>
         )
       })}
+      {value !== 'todos' && (
+        <Button
+          size="xs"
+          h="28px"
+          px={3}
+          ml={1}
+          borderRadius="full"
+          variant="plain"
+          bg={UI_TOKENS.brandOrangeSoft}
+          color={UI_TOKENS.brandOrange}
+          fontWeight="600"
+          fontSize="12px"
+          _hover={{ bg: '#FFDAC0' }}
+          onClick={() => onChange('todos')}
+        >
+          Limpiar filtros
+        </Button>
+      )}
     </HStack>
   )
 }
