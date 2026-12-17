@@ -739,6 +739,7 @@ export function SuscripcionesSubmodule({
     estado: '' as '' | 'Inscrito' | 'Pendiente EDS',
   })
 
+  void operadoresStore
   const allRecords = getSubscriptionRecords(campana)
   const activeFilterCount = Object.values(filterApplied).filter(Boolean).length
 

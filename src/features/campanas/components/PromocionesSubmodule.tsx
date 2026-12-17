@@ -811,7 +811,11 @@ export function PromocionesSubmodule({
   const [fechaInicioDraft, setFechaInicioDraft] = useState<string>(DEFAULT_USER_DATES.inicio)
   const [fechaFinDraft, setFechaFinDraft] = useState<string>(DEFAULT_USER_DATES.fin)
   const [corteDraft, setCorteDraft] = useState<string>(DEFAULT_USER_DATES.corte)
-  const [userRangeApplied, setUserRangeApplied] = useState({
+  const [userRangeApplied, setUserRangeApplied] = useState<{
+    inicio: string
+    fin: string
+    corte: string
+  }>({
     inicio: DEFAULT_USER_DATES.inicio,
     fin: DEFAULT_USER_DATES.fin,
     corte: DEFAULT_USER_DATES.corte,
