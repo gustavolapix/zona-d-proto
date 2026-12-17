@@ -21,6 +21,9 @@ import {
 } from '@chakra-ui/react'
 import {
   LuArrowLeft,
+  LuCheck,
+  LuChevronLeft,
+  LuChevronRight,
   LuDownload,
   LuMinus,
   LuPencil,
@@ -75,6 +78,7 @@ export type TiendaTab =
   | 'inventario'
   | 'envios'
   | 'front'
+  | 'producto'
   | 'carrito'
   | 'formulario'
   | 'resumen'
@@ -235,8 +239,8 @@ function EmptyCartIllustration() {
 function extractProductSubtitle(prod?: StoreProduct): string {
   if (!prod) return 'Caja promocional'
   const match = prod.nombre.match(/\(([^)]+)\)/)
-  if (match) return `Caja ${match[1]}`
-  return prod.sku ? `Caja institucional · ${prod.sku}` : 'Caja x 50 unidades'
+  const base = match ? `Caja ${match[1]}` : prod.sku ? `Caja institucional · ${prod.sku}` : 'Caja x 50 unidades'
+  return prod.variantLabel ? `${base} · ${prod.variantLabel}` : base
 }
 
 function OrderStatusPill({ estado }: { estado: OrderStatus }) {
@@ -1415,7 +1419,7 @@ export function TiendaSubmodule({
   const [filterModalOpen, setFilterModalOpen] = useState(false)
 
   const isStorefrontMode =
-    tab === 'front' || tab === 'carrito' || tab === 'formulario' || tab === 'resumen'
+    tab === 'front' || tab === 'producto' || tab === 'carrito' || tab === 'formulario' || tab === 'resumen'
 
   useEffect(() => {
     onStorefrontModeChange?.(isStorefrontMode)
@@ -1486,6 +1490,16 @@ export function TiendaSubmodule({
   const [cart, setCart] = useState<Record<string, number>>({})
   const [catalogQtyDraft, setCatalogQtyDraft] = useState<Record<string, number>>({})
   const [lastCreatedOrder, setLastCreatedOrder] = useState<StoreOrder | null>(null)
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null)
+  const [showVariantSelector, setShowVariantSelector] = useState(false)
+  const [carouselIdx, setCarouselIdx] = useState(0)
+
+  const openProductDetail = (prodId: string, fromBanner = false) => {
+    setSelectedProductId(prodId)
+    setShowVariantSelector(fromBanner)
+    setCarouselIdx(0)
+    setTab('producto')
+  }
 
   const activeShippings = campana.envios.filter((e) => e.estado === 'activo')
 
@@ -1506,6 +1520,7 @@ export function TiendaSubmodule({
     envioCiudad: 'Medellín',
     envioDireccion: '',
     notasEnvio: '',
+    esPedidoInterno: false,
     aceptaTerminosPromocion: false,
     autorizaDatosPersonales: false,
   })
@@ -1746,7 +1761,7 @@ export function TiendaSubmodule({
           usarDireccionDiferente: false,
         },
   )
-  const checkoutTotals = computeOrderTotals(cartItems, autoShipping.costo)
+  const checkoutTotals = computeOrderTotals(cartItems, buyerForm.esPedidoInterno ? 0 : autoShipping.costo)
 
   const uniqueOrderCities = Array.from(
     new Set(campana.ordenes.map((o) => o.ciudad).filter(Boolean)),
@@ -1844,7 +1859,9 @@ export function TiendaSubmodule({
                   imagenDestacadaId: resolvedFeaturedId || undefined,
                   imagenUrl: resolvedFeaturedUrl,
                 }
-              : p,
+              : prodDraft.destacado
+                ? { ...p, destacado: false }
+                : p,
           ),
         }
       }
@@ -1862,7 +1879,15 @@ export function TiendaSubmodule({
         imagenDestacadaId: resolvedFeaturedId || undefined,
         imagenUrl: resolvedFeaturedUrl,
       }
-      return { ...prev, productos: [nuevo, ...prev.productos] }
+      return {
+        ...prev,
+        productos: [
+          nuevo,
+          ...(prodDraft.destacado
+            ? prev.productos.map((p) => ({ ...p, destacado: false }))
+            : prev.productos),
+        ],
+      }
     })
 
     toaster.create({
@@ -2053,7 +2078,7 @@ export function TiendaSubmodule({
       envioCiudad: diff ? buyerForm.envioCiudad : buyerForm.ciudad,
       envioDireccion: diff ? buyerForm.envioDireccion.trim() : buyerForm.direccion.trim(),
       observaciones: diff ? buyerForm.notasEnvio.trim() : '',
-      shippingId: autoShipping.shippingId,
+      shippingId: buyerForm.esPedidoInterno ? '' : autoShipping.shippingId,
       items: cartItems,
       subtotal: checkoutTotals.subtotal,
       impuestos: checkoutTotals.impuestos,
@@ -2219,73 +2244,48 @@ export function TiendaSubmodule({
                 </HStack>
               </Flex>
 
-              {/* Hero Banner */}
-              <Box
-                position="relative"
-                w="full"
-                h={{ base: '200px', sm: '260px', md: '320px' }}
-                borderRadius="24px"
-                overflow="hidden"
-                boxShadow="0 10px 28px rgba(24, 24, 27, 0.08)"
-              >
-                <Image
-                  src={heroBannerSrc}
-                  alt={campana.nombre}
-                  w="full"
-                  h="full"
-                  objectFit="cover"
-                  objectPosition="center"
-                  userSelect="none"
-                  draggable={false}
-                />
-                <Box
-                  position="absolute"
-                  inset="0"
-                  background="linear-gradient(180deg, rgba(15,15,18,0) 45%, rgba(10,10,12,0.58) 100%)"
-                  pointerEvents="none"
-                />
-              </Box>
+              {(() => {
+                const featuredProduct =
+                  activeCatalogProducts.find((p) => p.destacado) ??
+                  activeCatalogProducts[0] ??
+                  null
+                const otherProducts = featuredProduct
+                  ? activeCatalogProducts.filter((p) => p.id !== featuredProduct.id)
+                  : []
 
-              {/* Grilla de tarjetas horizontales de producto */}
-              {activeCatalogProducts.length === 0 ? (
-                <Box
-                  bg="white"
-                  p="40px"
-                  borderRadius="24px"
-                  textAlign="center"
-                  boxShadow={UI_TOKENS.cardShadow}
-                >
-                  <Text fontSize="14px" color={UI_TOKENS.textMuted}>
-                    No hay productos activos disponibles en este momento.
-                  </Text>
-                </Box>
-              ) : (
-                <SimpleGrid columns={{ base: 1, md: 2, xl: 3 }} gap="18px">
-                  {activeCatalogProducts.map((prod) => {
-                    const draftQty = catalogQtyDraft[prod.id] ?? 0
-                    const inCartQty = cart[prod.id] ?? 0
-                    const remainingStock = Math.max(0, prod.stock - inCartQty)
+                const renderVerticalProductCard = (prod: StoreProduct, isFeaturedCard = false) => {
+                  const draftQty = catalogQtyDraft[prod.id] ?? 0
+                  const inCartQty = cart[prod.id] ?? 0
+                  const remainingStock = Math.max(0, prod.stock - inCartQty)
 
-                    return (
-                      <Flex
-                        key={prod.id}
-                        bg="white"
-                        p="16px"
-                        borderRadius="20px"
-                        border="1px solid"
-                        borderColor="#F4F4F5"
-                        boxShadow={UI_TOKENS.cardShadow}
-                        gap="14px"
-                        align="center"
+                  return (
+                    <Flex
+                      key={prod.id}
+                      direction="column"
+                      justify="space-between"
+                      bg="white"
+                      p="18px"
+                      borderRadius="20px"
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                      boxShadow={UI_TOKENS.cardShadow}
+                      h="full"
+                      gap="14px"
+                    >
+                      <Box
+                        cursor="pointer"
+                        onClick={() => openProductDetail(prod.id)}
                       >
                         <Box
-                          boxSize={{ base: '92px', sm: '104px' }}
+                          position="relative"
+                          w="full"
+                          h={isFeaturedCard ? '186px' : '168px'}
                           borderRadius="14px"
                           overflow="hidden"
-                          flexShrink={0}
                           bg="#FAF4EC"
                           border="1px solid"
                           borderColor="#F4F4F5"
+                          mb="14px"
                         >
                           <Image
                             src={getFeaturedProductImageUrl(prod, saboresCardBg)}
@@ -2294,149 +2294,820 @@ export function TiendaSubmodule({
                             h="full"
                             objectFit="cover"
                           />
+                          {isFeaturedCard && (
+                            <Badge
+                              position="absolute"
+                              top="10px"
+                              right="10px"
+                              borderRadius="full"
+                              px="12px"
+                              h="24px"
+                              display="inline-flex"
+                              alignItems="center"
+                              bg="#1E22AA"
+                              color="white"
+                              fontSize="11px"
+                              fontWeight="600"
+                              textTransform="none"
+                              boxShadow="0 4px 10px rgba(30, 34, 170, 0.28)"
+                            >
+                              Producto destacado
+                            </Badge>
+                          )}
                         </Box>
 
-                        <Flex direction="column" flex="1" minW={0} gap="8px">
-                          <Box>
-                            <Text
-                              fontSize="13px"
-                              fontWeight="700"
-                              color={UI_TOKENS.headingColor}
-                              lineHeight="1.3"
-                              style={{
-                                display: '-webkit-box',
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: 'vertical',
-                                overflow: 'hidden',
-                              }}
-                            >
-                              {prod.nombre}
-                            </Text>
-                            <Text fontSize="11px" color={UI_TOKENS.textMuted} mt="2px">
-                              {extractProductSubtitle(prod)}
-                              {inCartQty > 0 ? ` · En carrito: ${inCartQty}` : ''}
-                            </Text>
-                          </Box>
+                        <Text
+                          fontSize="15px"
+                          fontWeight="700"
+                          color={UI_TOKENS.headingColor}
+                          lineHeight="1.3"
+                          style={{
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {prod.nombre}
+                        </Text>
+                        <Text fontSize="12px" color={UI_TOKENS.textMuted} mt="4px">
+                          {extractProductSubtitle(prod)}
+                          {inCartQty > 0 ? ` · En carrito: ${inCartQty}` : ''}
+                        </Text>
+                      </Box>
 
-                          <Flex justify="space-between" align="center" gap="8px">
+                      <Stack gap="12px">
+                        <Flex justify="space-between" align="center" gap="8px">
+                          <Text
+                            fontSize="18px"
+                            fontWeight="700"
+                            color={UI_TOKENS.headingColor}
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {formatCop(prod.precio)}
+                          </Text>
+
+                          <HStack
+                            bg="#F4F4F5"
+                            borderRadius="full"
+                            h="30px"
+                            px="4px"
+                            gap="4px"
+                          >
+                            <IconButton
+                              aria-label="Disminuir cantidad"
+                              size="2xs"
+                              boxSize="22px"
+                              minW="22px"
+                              borderRadius="full"
+                              variant="plain"
+                              bg="transparent"
+                              color={UI_TOKENS.headingColor}
+                              disabled={draftQty <= 0}
+                              _hover={{ bg: 'white' }}
+                              onClick={() =>
+                                setCatalogQtyDraft((prev) => ({
+                                  ...prev,
+                                  [prod.id]: Math.max(0, (prev[prod.id] ?? 0) - 1),
+                                }))
+                              }
+                            >
+                              <LuMinus size={12} />
+                            </IconButton>
+
                             <Text
-                              fontSize="15px"
-                              fontWeight="700"
-                              color={UI_TOKENS.brandOrange}
+                              fontSize="12px"
+                              fontWeight="600"
+                              minW="18px"
+                              textAlign="center"
                               style={{ fontVariantNumeric: 'tabular-nums' }}
                             >
-                              {formatCop(prod.precio)}
+                              {draftQty}
                             </Text>
 
-                            <HStack
-                              bg="#F4F4F5"
+                            <IconButton
+                              aria-label="Aumentar cantidad"
+                              size="2xs"
+                              boxSize="22px"
+                              minW="22px"
                               borderRadius="full"
-                              h="28px"
-                              px="4px"
-                              gap="4px"
-                            >
-                              <IconButton
-                                aria-label="Disminuir cantidad"
-                                size="2xs"
-                                boxSize="20px"
-                                minW="20px"
-                                borderRadius="full"
-                                variant="plain"
-                                bg="transparent"
-                                color={UI_TOKENS.headingColor}
-                                disabled={draftQty <= 0}
-                                _hover={{ bg: 'white' }}
-                                onClick={() =>
-                                  setCatalogQtyDraft((prev) => ({
-                                    ...prev,
-                                    [prod.id]: Math.max(0, (prev[prod.id] ?? 0) - 1),
-                                  }))
-                                }
-                              >
-                                <LuMinus size={11} />
-                              </IconButton>
-
-                              <Text
-                                fontSize="12px"
-                                fontWeight="700"
-                                color={UI_TOKENS.headingColor}
-                                minW="18px"
-                                textAlign="center"
-                                style={{ fontVariantNumeric: 'tabular-nums' }}
-                              >
-                                {draftQty}
-                              </Text>
-
-                              <IconButton
-                                aria-label="Aumentar cantidad"
-                                size="2xs"
-                                boxSize="20px"
-                                minW="20px"
-                                borderRadius="full"
-                                variant="plain"
-                                bg="transparent"
-                                color={UI_TOKENS.headingColor}
-                                disabled={draftQty >= remainingStock}
-                                _hover={{ bg: 'white' }}
-                                onClick={() =>
-                                  setCatalogQtyDraft((prev) => ({
-                                    ...prev,
-                                    [prod.id]: Math.min(
-                                      remainingStock,
-                                      (prev[prod.id] ?? 0) + 1,
-                                    ),
-                                  }))
-                                }
-                              >
-                                <LuPlus size={11} />
-                              </IconButton>
-                            </HStack>
-                          </Flex>
-
-                          <Button
-                            size="xs"
-                            w="full"
-                            h="32px"
-                            borderRadius="full"
-                            bg={UI_TOKENS.brandOrange}
-                            color="white"
-                            fontSize="12px"
-                            fontWeight="600"
-                            disabled={remainingStock <= 0}
-                            _hover={{ bg: UI_TOKENS.brandOrangeHover }}
-                            onClick={() => {
-                              const qtyToAdd = draftQty > 0 ? draftQty : 1
-                              if (inCartQty + qtyToAdd > prod.stock) {
-                                toaster.create({
-                                  title: 'Límite de stock alcanzado',
-                                  type: 'warning',
-                                })
-                                return
+                              variant="plain"
+                              bg="transparent"
+                              color={UI_TOKENS.headingColor}
+                              disabled={draftQty >= remainingStock}
+                              _hover={{ bg: 'white' }}
+                              onClick={() =>
+                                setCatalogQtyDraft((prev) => ({
+                                  ...prev,
+                                  [prod.id]: Math.min(remainingStock, (prev[prod.id] ?? 0) + 1),
+                                }))
                               }
-                              setCart((prev) => ({
-                                ...prev,
-                                [prod.id]: (prev[prod.id] ?? 0) + qtyToAdd,
-                              }))
-                              setCatalogQtyDraft((prev) => ({ ...prev, [prod.id]: 0 }))
-                              toaster.create({
-                                title: `${qtyToAdd} ud(s). añadidas al carrito`,
-                                description: prod.nombre,
-                                type: 'success',
-                              })
-                            }}
-                          >
-                            {remainingStock <= 0 ? 'Sin stock' : 'Añadir al carrito'}
-                          </Button>
+                            >
+                              <LuPlus size={12} />
+                            </IconButton>
+                          </HStack>
                         </Flex>
-                      </Flex>
-                    )
-                  })}
-                </SimpleGrid>
-              )}
+
+                        <Button
+                          w="full"
+                          h="38px"
+                          borderRadius="full"
+                          bg={UI_TOKENS.brandOrange}
+                          color="white"
+                          fontSize="13px"
+                          fontWeight="600"
+                          disabled={remainingStock <= 0}
+                          _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                          onClick={() => {
+                            const qtyToAdd = draftQty > 0 ? draftQty : 1
+                            if (inCartQty + qtyToAdd > prod.stock) {
+                              toaster.create({
+                                title: 'Límite de stock alcanzado',
+                                description: `Solo hay ${remainingStock} unidad(es) disponible(s).`,
+                                type: 'warning',
+                              })
+                              return
+                            }
+                            setCart((prev) => ({ ...prev, [prod.id]: inCartQty + qtyToAdd }))
+                            setCatalogQtyDraft((prev) => ({ ...prev, [prod.id]: 0 }))
+                            toaster.create({
+                              title: 'Añadido al carrito',
+                              description: `${qtyToAdd}× ${prod.nombre}`,
+                              type: 'success',
+                            })
+                          }}
+                        >
+                          Añadir al carrito
+                        </Button>
+                      </Stack>
+                    </Flex>
+                  )
+                }
+
+                return (
+                  <Stack gap="20px">
+                    {/* Fila superior: Hero Banner adaptado a la altura y grilla de la Card Destacada */}
+                    <Grid
+                      templateColumns={{
+                        base: '1fr',
+                        lg: featuredProduct ? 'repeat(4, 1fr)' : '1fr',
+                      }}
+                      gap="20px"
+                      alignItems="stretch"
+                    >
+                      <GridItem colSpan={{ base: 1, lg: featuredProduct ? 3 : 1 }} display="flex">
+                      <Box
+                        position="relative"
+                        w="full"
+                        h={{ base: 'auto', lg: featuredProduct ? 'full' : '380px' }}
+                        minH={{ base: '210px', sm: '270px', lg: featuredProduct ? '0' : '380px' }}
+                        aspectRatio={{ base: '16 / 9', sm: '21 / 9', lg: 'auto' }}
+                        borderRadius="20px"
+                        border="1px solid"
+                        borderColor="#F4F4F5"
+                        overflow="hidden"
+                        boxShadow={UI_TOKENS.cardShadow}
+                        bg="#3B2514"
+                      >
+                        <Image
+                          src={heroBannerSrc}
+                          alt={campana.nombre}
+                          position="absolute"
+                          inset="0"
+                          w="full"
+                          h="full"
+                          objectFit="cover"
+                          objectPosition="center 52%"
+                          userSelect="none"
+                          draggable={false}
+                        />
+                        <Box
+                          position="absolute"
+                          inset="0"
+                          background="linear-gradient(180deg, rgba(15,15,18,0) 50%, rgba(10,10,12,0.42) 100%)"
+                          pointerEvents="none"
+                        />
+
+                        {/* Hotspots blancos translúcidos estilo showcase de motos */}
+                        {campana.id === 'camp-1' &&
+                          activeCatalogProducts
+                            .filter((p) => Boolean(p.bannerHotspot))
+                            .map((prod) => {
+                              const hs = prod.bannerHotspot!
+                              return (
+                                <Box
+                                  key={prod.id}
+                                  as="button"
+                                  aria-label={`Ver detalles de ${hs.label}`}
+                                  position="absolute"
+                                  left={hs.left}
+                                  top={hs.top}
+                                  transform="translate(-50%, -50%)"
+                                  zIndex={2}
+                                  display="inline-flex"
+                                  alignItems="center"
+                                  gap="8px"
+                                  p="6px"
+                                  pr={{ base: '6px', sm: '14px' }}
+                                  borderRadius="full"
+                                  bg="rgba(255, 255, 255, 0.26)"
+                                  backdropFilter="blur(10px)"
+                                  border="1.5px solid rgba(255, 255, 255, 0.82)"
+                                  color="white"
+                                  boxShadow="0 8px 24px rgba(0, 0, 0, 0.28), 0 0 0 6px rgba(255, 255, 255, 0.16)"
+                                  cursor="pointer"
+                                  transition="all 0.18s ease"
+                                  _hover={{
+                                    bg: 'rgba(255, 255, 255, 0.94)',
+                                    color: UI_TOKENS.headingColor,
+                                    transform: 'translate(-50%, -50%) scale(1.06)',
+                                    boxShadow:
+                                      '0 10px 28px rgba(0, 0, 0, 0.34), 0 0 0 8px rgba(255, 255, 255, 0.26)',
+                                  }}
+                                  onClick={() => openProductDetail(prod.id, true)}
+                                >
+                                  <Flex
+                                    boxSize="26px"
+                                    borderRadius="full"
+                                    bg="white"
+                                    color={UI_TOKENS.headingColor}
+                                    align="center"
+                                    justify="center"
+                                    flexShrink={0}
+                                    boxShadow="0 2px 6px rgba(0,0,0,0.18)"
+                                  >
+                                    <LuPlus size={14} />
+                                  </Flex>
+                                  <Text
+                                    display={{ base: 'none', sm: 'inline' }}
+                                    fontSize="12px"
+                                    fontWeight="700"
+                                    whiteSpace="nowrap"
+                                    textShadow="0 1px 2px rgba(0,0,0,0.28)"
+                                  >
+                                    {hs.label}
+                                  </Text>
+                                </Box>
+                              )
+                            })}
+                      </Box>
+                      </GridItem>
+
+                      {featuredProduct && (
+                        <GridItem colSpan={1}>
+                          {renderVerticalProductCard(featuredProduct, true)}
+                        </GridItem>
+                      )}
+                    </Grid>
+
+                    {/* Grilla inferior de 4 columnas con el resto de productos */}
+                    {activeCatalogProducts.length === 0 ? (
+                      <Box
+                        bg="white"
+                        p="40px"
+                        borderRadius="24px"
+                        textAlign="center"
+                        boxShadow={UI_TOKENS.cardShadow}
+                      >
+                        <Text fontSize="14px" color={UI_TOKENS.textMuted}>
+                          No hay productos activos disponibles en este momento.
+                        </Text>
+                      </Box>
+                    ) : (
+                      otherProducts.length > 0 && (
+                        <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} gap="20px">
+                          {otherProducts.map((prod) => renderVerticalProductCard(prod, false))}
+                        </SimpleGrid>
+                      )
+                    )}
+                  </Stack>
+                )
+              })()}
             </Stack>
           )}
 
-          {/* 2. CARRITO (VACÍO Y CON PRODUCTOS) */}
+          {/* 1B. INTERNA DEL PRODUCTO (Carrusel + Nombre + Características) */}
+          {tab === 'producto' && (() => {
+            const prod =
+              activeCatalogProducts.find((p) => p.id === selectedProductId) ??
+              activeCatalogProducts[0] ??
+              null
+
+            if (!prod) {
+              return (
+                <Box bg="white" p="32px" borderRadius="24px" textAlign="center">
+                  <Text fontSize="14px" color={UI_TOKENS.textMuted} mb="12px">
+                    Producto no encontrado.
+                  </Text>
+                  <Button size="sm" borderRadius="full" onClick={() => setTab('front')}>
+                    Volver al catálogo
+                  </Button>
+                </Box>
+              )
+            }
+
+            const gallery =
+              prod.imagenes && prod.imagenes.length > 0
+                ? prod.imagenes
+                : [
+                    {
+                      id: 'fallback',
+                      url: getFeaturedProductImageUrl(prod, saboresCardBg),
+                      nombre: prod.nombre,
+                    },
+                  ]
+            const safeIdx = carouselIdx % gallery.length
+            const activeSlide = gallery[safeIdx]
+            const draftQty = Math.max(1, catalogQtyDraft[prod.id] || 1)
+            const inCartQty = cart[prod.id] ?? 0
+            const remainingStock = Math.max(0, prod.stock - inCartQty)
+            const variantOptions =
+              showVariantSelector && prod.variantGroupId
+                ? [...activeCatalogProducts]
+                    .filter((p) => p.variantGroupId === prod.variantGroupId)
+                    .sort((a, b) =>
+                      a.variantLabel === 'Personalizado'
+                        ? -1
+                        : b.variantLabel === 'Personalizado'
+                          ? 1
+                          : 0,
+                    )
+                : []
+            const specs =
+              prod.caracteristicas && prod.caracteristicas.length > 0
+                ? prod.caracteristicas
+                : [
+                    `Referencia SKU: ${prod.sku}`,
+                    extractProductSubtitle(prod),
+                    'Material institucional oficial Primax Colombia',
+                  ]
+
+            return (
+              <Stack gap="20px">
+                <Flex justify="space-between" align="center" gap="14px" flexWrap="wrap">
+                  <HStack gap="12px" align="center">
+                    <IconButton
+                      aria-label="Volver al catálogo"
+                      borderRadius="full"
+                      boxSize="36px"
+                      minW="36px"
+                      bg="white"
+                      color={UI_TOKENS.textPrimary}
+                      variant="plain"
+                      boxShadow={UI_TOKENS.cardShadow}
+                      _hover={{ bg: UI_TOKENS.mutedBg }}
+                      onClick={() => setTab('front')}
+                    >
+                      <LuArrowLeft size={16} />
+                    </IconButton>
+                    <Text
+                      fontSize={{ base: '18px', md: '22px' }}
+                      fontWeight="700"
+                      color={UI_TOKENS.headingColor}
+                      letterSpacing="-0.02em"
+                    >
+                      Detalle del producto
+                    </Text>
+                  </HStack>
+
+                  <Box position="relative" display="inline-flex">
+                    <Button
+                      size="sm"
+                      h="36px"
+                      px="18px"
+                      borderRadius="full"
+                      bg={UI_TOKENS.brandOrange}
+                      color="white"
+                      fontSize="13px"
+                      fontWeight="600"
+                      gap="7px"
+                      _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                      onClick={() => setTab('carrito')}
+                    >
+                      <LuShoppingCart size={15} />
+                      Carrito
+                    </Button>
+                    {cartCount > 0 && (
+                      <Flex
+                        position="absolute"
+                        top="-6px"
+                        right="-6px"
+                        minW="20px"
+                        h="20px"
+                        px="5px"
+                        borderRadius="full"
+                        bg="#DC2626"
+                        color="white"
+                        border="2px solid white"
+                        boxShadow="0 2px 6px rgba(220, 38, 38, 0.35)"
+                        align="center"
+                        justify="center"
+                        fontSize="10px"
+                        fontWeight="700"
+                        lineHeight="1"
+                        pointerEvents="none"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {cartCount}
+                      </Flex>
+                    )}
+                  </Box>
+                </Flex>
+
+                <Grid
+                  templateColumns={{ base: '1fr', lg: '1.15fr 0.85fr' }}
+                  gap="24px"
+                  bg="white"
+                  p={{ base: '18px', md: '26px' }}
+                  borderRadius="24px"
+                  border="1px solid"
+                  borderColor="#F4F4F5"
+                  boxShadow={UI_TOKENS.cardShadow}
+                >
+                  {/* Carrusel de imágenes */}
+                  <Stack gap="12px">
+                    <Box
+                      position="relative"
+                      w="full"
+                      h={{ base: '260px', sm: '340px', md: '410px' }}
+                      borderRadius="20px"
+                      overflow="hidden"
+                      bg="#FAF4EC"
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                    >
+                      <Image
+                        src={activeSlide.url}
+                        alt={activeSlide.nombre}
+                        w="full"
+                        h="full"
+                        objectFit="contain"
+                        bg="#FAF4EC"
+                      />
+
+                      {gallery.length > 1 && (
+                        <>
+                          <IconButton
+                            aria-label="Imagen anterior"
+                            position="absolute"
+                            left="12px"
+                            top="50%"
+                            transform="translateY(-50%)"
+                            borderRadius="full"
+                            boxSize="36px"
+                            minW="36px"
+                            bg="rgba(255,255,255,0.88)"
+                            backdropFilter="blur(6px)"
+                            color={UI_TOKENS.headingColor}
+                            variant="plain"
+                            boxShadow="0 4px 12px rgba(0,0,0,0.14)"
+                            _hover={{ bg: 'white' }}
+                            onClick={() =>
+                              setCarouselIdx((prev) => (prev - 1 + gallery.length) % gallery.length)
+                            }
+                          >
+                            <LuChevronLeft size={18} />
+                          </IconButton>
+
+                          <IconButton
+                            aria-label="Siguiente imagen"
+                            position="absolute"
+                            right="12px"
+                            top="50%"
+                            transform="translateY(-50%)"
+                            borderRadius="full"
+                            boxSize="36px"
+                            minW="36px"
+                            bg="rgba(255,255,255,0.88)"
+                            backdropFilter="blur(6px)"
+                            color={UI_TOKENS.headingColor}
+                            variant="plain"
+                            boxShadow="0 4px 12px rgba(0,0,0,0.14)"
+                            _hover={{ bg: 'white' }}
+                            onClick={() => setCarouselIdx((prev) => (prev + 1) % gallery.length)}
+                          >
+                            <LuChevronRight size={18} />
+                          </IconButton>
+
+                          <Badge
+                            position="absolute"
+                            bottom="12px"
+                            right="12px"
+                            borderRadius="full"
+                            px="10px"
+                            h="24px"
+                            display="inline-flex"
+                            alignItems="center"
+                            bg="rgba(24,24,27,0.72)"
+                            color="white"
+                            fontSize="11px"
+                            fontWeight="600"
+                          >
+                            {safeIdx + 1} / {gallery.length}
+                          </Badge>
+                        </>
+                      )}
+                    </Box>
+
+                    {gallery.length > 1 && (
+                      <HStack gap="10px" overflowX="auto" py="2px">
+                        {gallery.map((img, idx) => (
+                          <Box
+                            key={img.id}
+                            as="button"
+                            w="80px"
+                            h="60px"
+                            borderRadius="12px"
+                            overflow="hidden"
+                            flexShrink={0}
+                            bg="#FAF4EC"
+                            border="2px solid"
+                            borderColor={idx === safeIdx ? UI_TOKENS.brandOrange : '#E4E4E7'}
+                            opacity={idx === safeIdx ? 1 : 0.65}
+                            cursor="pointer"
+                            transition="all 0.15s ease"
+                            onClick={() => setCarouselIdx(idx)}
+                          >
+                            <Image
+                              src={img.url}
+                              alt={img.nombre}
+                              w="full"
+                              h="full"
+                              objectFit="cover"
+                            />
+                          </Box>
+                        ))}
+                      </HStack>
+                    )}
+                  </Stack>
+
+                  {/* Nombre, características y acción de compra */}
+                  <Flex direction="column" justify="space-between" gap="20px">
+                    <Stack gap="14px">
+                      <HStack gap="8px" flexWrap="wrap">
+                        <Badge
+                          borderRadius="full"
+                          px="10px"
+                          h="22px"
+                          display="inline-flex"
+                          alignItems="center"
+                          bg={UI_TOKENS.mutedBg}
+                          color={UI_TOKENS.textMuted}
+                          fontSize="11px"
+                          fontWeight="600"
+                          textTransform="none"
+                        >
+                          SKU: {prod.sku}
+                        </Badge>
+                        <Badge
+                          borderRadius="full"
+                          px="10px"
+                          h="22px"
+                          display="inline-flex"
+                          alignItems="center"
+                          bg={remainingStock > 0 ? UI_TOKENS.successBg : UI_TOKENS.errorBg}
+                          color={remainingStock > 0 ? UI_TOKENS.successText : UI_TOKENS.errorText}
+                          fontSize="11px"
+                          fontWeight="600"
+                          textTransform="none"
+                        >
+                          {remainingStock > 0
+                            ? `${remainingStock} disponibles`
+                            : 'Agotado'}
+                        </Badge>
+                      </HStack>
+
+                      <Text
+                        fontSize={{ base: '20px', md: '24px' }}
+                        fontWeight="700"
+                        color={UI_TOKENS.headingColor}
+                        lineHeight="1.2"
+                        letterSpacing="-0.02em"
+                      >
+                        {prod.nombre}
+                      </Text>
+
+                      <Text
+                        fontSize="26px"
+                        fontWeight="800"
+                        color={UI_TOKENS.brandOrange}
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {formatCop(prod.precio)}
+                      </Text>
+
+                      {variantOptions.length > 1 && (
+                        <Box
+                          p="14px 16px"
+                          borderRadius="14px"
+                          bg={UI_TOKENS.subCardBg}
+                          border="1px solid"
+                          borderColor={UI_TOKENS.border}
+                        >
+                          <Text
+                            fontSize="12px"
+                            fontWeight="700"
+                            color={UI_TOKENS.headingColor}
+                            mb="10px"
+                          >
+                            Selecciona el tipo de variante
+                          </Text>
+                          <Stack gap="8px">
+                            {variantOptions.map((opt) => {
+                              const selected = opt.id === prod.id
+                              return (
+                                <label
+                                  key={opt.id}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '10px',
+                                    padding: '10px 12px',
+                                    borderRadius: '10px',
+                                    cursor: 'pointer',
+                                    background: selected ? UI_TOKENS.brandOrangeSoft : '#FFFFFF',
+                                    border: `1px solid ${selected ? UI_TOKENS.brandOrange : UI_TOKENS.border}`,
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '8px',
+                                      fontSize: '13px',
+                                      fontWeight: selected ? 700 : 500,
+                                      color: UI_TOKENS.headingColor,
+                                    }}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name={`variant-${prod.variantGroupId}`}
+                                      value={opt.id}
+                                      checked={selected}
+                                      onChange={() => {
+                                        setSelectedProductId(opt.id)
+                                        setCarouselIdx(0)
+                                      }}
+                                      style={{
+                                        accentColor: UI_TOKENS.brandOrange,
+                                        width: 16,
+                                        height: 16,
+                                      }}
+                                    />
+                                    {opt.variantLabel ?? opt.nombre}
+                                  </span>
+                                  <span
+                                    style={{
+                                      fontSize: '13px',
+                                      fontWeight: 700,
+                                      color: selected ? UI_TOKENS.brandOrange : UI_TOKENS.textPrimary,
+                                      fontVariantNumeric: 'tabular-nums',
+                                    }}
+                                  >
+                                    {formatCop(opt.precio)}
+                                  </span>
+                                </label>
+                              )
+                            })}
+                          </Stack>
+                        </Box>
+                      )}
+
+                      <Text fontSize="14px" color={UI_TOKENS.textMuted} lineHeight="1.55">
+                        {prod.descripcion}
+                      </Text>
+
+                      <Box pt="10px" borderTop="1px solid" borderColor="#F4F4F5">
+                        <Text
+                          fontSize="13px"
+                          fontWeight="700"
+                          color={UI_TOKENS.headingColor}
+                          mb="10px"
+                        >
+                          Características del producto
+                        </Text>
+                        <Stack gap="8px">
+                          {specs.map((item) => (
+                            <HStack key={item} align="flex-start" gap="8px">
+                              <Flex
+                                boxSize="18px"
+                                minW="18px"
+                                borderRadius="full"
+                                bg={UI_TOKENS.brandOrangeSoft}
+                                color={UI_TOKENS.brandOrange}
+                                align="center"
+                                justify="center"
+                                mt="2px"
+                              >
+                                <LuCheck size={11} />
+                              </Flex>
+                              <Text
+                                fontSize="13px"
+                                color={UI_TOKENS.textPrimary}
+                                lineHeight="1.45"
+                              >
+                                {item}
+                              </Text>
+                            </HStack>
+                          ))}
+                        </Stack>
+                      </Box>
+                    </Stack>
+
+                    <Stack gap="12px" pt="14px" borderTop="1px solid" borderColor="#F4F4F5">
+                      <Flex justify="space-between" align="center">
+                        <Text fontSize="13px" fontWeight="600" color={UI_TOKENS.headingColor}>
+                          Cantidad{inCartQty > 0 ? ` · En carrito: ${inCartQty}` : ''}
+                        </Text>
+                        <HStack bg="#F4F4F5" borderRadius="full" h="34px" px="6px" gap="6px">
+                          <IconButton
+                            aria-label="Disminuir cantidad"
+                            size="2xs"
+                            boxSize="24px"
+                            minW="24px"
+                            borderRadius="full"
+                            variant="plain"
+                            disabled={draftQty <= 1}
+                            _hover={{ bg: 'white' }}
+                            onClick={() =>
+                              setCatalogQtyDraft((prev) => ({
+                                ...prev,
+                                [prod.id]: Math.max(1, (prev[prod.id] || 1) - 1),
+                              }))
+                            }
+                          >
+                            <LuMinus size={13} />
+                          </IconButton>
+                          <Text
+                            fontSize="13px"
+                            fontWeight="700"
+                            minW="24px"
+                            textAlign="center"
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {draftQty}
+                          </Text>
+                          <IconButton
+                            aria-label="Aumentar cantidad"
+                            size="2xs"
+                            boxSize="24px"
+                            minW="24px"
+                            borderRadius="full"
+                            variant="plain"
+                            disabled={draftQty >= remainingStock}
+                            _hover={{ bg: 'white' }}
+                            onClick={() =>
+                              setCatalogQtyDraft((prev) => ({
+                                ...prev,
+                                [prod.id]: Math.min(remainingStock, (prev[prod.id] || 1) + 1),
+                              }))
+                            }
+                          >
+                            <LuPlus size={13} />
+                          </IconButton>
+                        </HStack>
+                      </Flex>
+
+                      <Button
+                        w="full"
+                        h="42px"
+                        borderRadius="full"
+                        bg={UI_TOKENS.brandOrange}
+                        color="white"
+                        fontSize="14px"
+                        fontWeight="600"
+                        disabled={remainingStock <= 0}
+                        _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                        onClick={() => {
+                          const qtyToAdd = Math.max(1, draftQty)
+                          if (inCartQty + qtyToAdd > prod.stock) {
+                            toaster.create({
+                              title: 'Límite de stock alcanzado',
+                              description: `Solo hay ${remainingStock} unidad(es) disponible(s).`,
+                              type: 'warning',
+                            })
+                            return
+                          }
+                          setCart((prev) => ({ ...prev, [prod.id]: inCartQty + qtyToAdd }))
+                          setCatalogQtyDraft((prev) => ({ ...prev, [prod.id]: 1 }))
+                          toaster.create({
+                            title: 'Añadido al carrito',
+                            description: `${qtyToAdd}× ${prod.nombre}`,
+                            type: 'success',
+                          })
+                        }}
+                      >
+                        Añadir al carrito
+                      </Button>
+                    </Stack>
+                  </Flex>
+                </Grid>
+              </Stack>
+            )
+          })()}
+
+          {/* 2. CARRITO (VACÍO Y CON PRODUCTOS · DOS COLUMNAS) */}
           {tab === 'carrito' && (
             <Stack gap="20px" flex="1">
               <Flex justify="space-between" align="center" gap="14px" flexWrap="wrap" flexShrink={0}>
@@ -2465,45 +3136,6 @@ export function TiendaSubmodule({
                     Carrito
                   </Text>
                 </HStack>
-
-                {cartItems.length > 0 && (
-                  <HStack gap="10px">
-                    <Button
-                      size="sm"
-                      h="36px"
-                      px="16px"
-                      borderRadius="full"
-                      variant="plain"
-                      bg="white"
-                      color={UI_TOKENS.textPrimary}
-                      fontSize="13px"
-                      fontWeight="600"
-                      boxShadow={UI_TOKENS.cardShadow}
-                      _hover={{ bg: UI_TOKENS.mutedBg }}
-                      onClick={() => setTab('front')}
-                    >
-                      Seguir comprando
-                    </Button>
-
-                    <Button
-                      size="sm"
-                      h="36px"
-                      px="20px"
-                      borderRadius="full"
-                      bg={UI_TOKENS.brandOrange}
-                      color="white"
-                      fontSize="13px"
-                      fontWeight="600"
-                      _hover={{ bg: UI_TOKENS.brandOrangeHover }}
-                      onClick={() => {
-                        setCheckoutError('')
-                        setTab('formulario')
-                      }}
-                    >
-                      Continuar con el pedido
-                    </Button>
-                  </HStack>
-                )}
               </Flex>
 
               {cartItems.length === 0 ? (
@@ -2550,188 +3182,214 @@ export function TiendaSubmodule({
                   </Button>
                 </Flex>
               ) : (
-                <Flex
-                  direction="column"
-                  justify="space-between"
-                  flex="1"
-                  minH="calc(100dvh - 176px)"
-                  bg="white"
-                  p={{ base: '18px', md: '28px' }}
-                  borderRadius="24px"
-                  border="1px solid"
-                  borderColor="#F4F4F5"
-                  boxShadow={UI_TOKENS.cardShadow}
-                  gap="24px"
+                <Grid
+                  templateColumns={{ base: '1fr', lg: 'repeat(3, 1fr)' }}
+                  gap="20px"
+                  alignItems="start"
                 >
-                  <Stack gap="20px">
-                    {cartItems.map((it) => {
-                      const matchedProd = campana.productos.find((p) => p.id === it.productId)
-                      return (
-                        <Flex
-                          key={it.productId}
-                          justify="space-between"
-                          align="center"
-                          gap="16px"
-                          flexWrap="wrap"
-                        >
-                          <HStack gap="16px" align="center" minW={0} flex="1">
-                            <Box
-                              boxSize="76px"
-                              borderRadius="14px"
-                              overflow="hidden"
-                              flexShrink={0}
-                              bg="#FAF4EC"
-                              border="1px solid"
+                  {/* Columna izquierda: Productos en el carrito */}
+                  <GridItem colSpan={{ base: 1, lg: 2 }}>
+                    <Box
+                      bg="white"
+                      p={{ base: '18px', md: '24px' }}
+                      borderRadius="24px"
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                      boxShadow={UI_TOKENS.cardShadow}
+                    >
+                      <Box bg="#F4F4F5" borderRadius="10px" px="14px" py="9px" mb="18px">
+                        <Text fontSize="14px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                          Productos ({cartCount})
+                        </Text>
+                      </Box>
+
+                      <Stack gap="18px">
+                        {cartItems.map((it, idx) => {
+                          const matchedProd = campana.productos.find((p) => p.id === it.productId)
+                          return (
+                            <Flex
+                              key={it.productId}
+                              justify="space-between"
+                              align="center"
+                              gap="16px"
+                              flexWrap="wrap"
+                              pb={idx < cartItems.length - 1 ? '18px' : '0'}
+                              borderBottom={idx < cartItems.length - 1 ? '1px solid' : 'none'}
                               borderColor="#F4F4F5"
                             >
-                              <Image
-                                src={getFeaturedProductImageUrl(matchedProd, saboresCardBg)}
-                                alt={it.nombre}
-                                w="full"
-                                h="full"
-                                objectFit="cover"
-                              />
-                            </Box>
+                              <HStack gap="16px" align="center" minW={0} flex="1">
+                                <Box
+                                  boxSize="76px"
+                                  borderRadius="14px"
+                                  overflow="hidden"
+                                  flexShrink={0}
+                                  bg="#FAF4EC"
+                                  border="1px solid"
+                                  borderColor="#F4F4F5"
+                                >
+                                  <Image
+                                    src={getFeaturedProductImageUrl(matchedProd, saboresCardBg)}
+                                    alt={it.nombre}
+                                    w="full"
+                                    h="full"
+                                    objectFit="cover"
+                                  />
+                                </Box>
 
-                            <Box minW={0}>
-                              <Text
-                                fontSize="16px"
-                                fontWeight="700"
-                                color={UI_TOKENS.textPrimary}
-                                lineHeight="1.25"
-                              >
-                                {it.nombre}
-                              </Text>
-                              <Text fontSize="12px" color={UI_TOKENS.textMuted} mt="2px">
-                                {extractProductSubtitle(matchedProd)}
-                              </Text>
-
-                              <HStack gap="10px" mt="10px" align="center" flexWrap="wrap">
-                                <Text fontSize="13px" color={UI_TOKENS.textMuted}>
-                                  Cantidad:
+                                <Box minW={0}>
                                   <Text
-                                    as="span"
-                                    fontWeight="600"
-                                    color={UI_TOKENS.headingColor}
-                                    ml="8px"
+                                    fontSize="15px"
+                                    fontWeight="700"
+                                    color={UI_TOKENS.textPrimary}
+                                    lineHeight="1.25"
                                   >
-                                    {it.cantidad}
+                                    {it.nombre}
                                   </Text>
+                                  <Text fontSize="12px" color={UI_TOKENS.textMuted} mt="2px">
+                                    {extractProductSubtitle(matchedProd)} · {formatCop(it.precioUnitario)} c/u
+                                  </Text>
+
+                                  <HStack gap="10px" mt="10px" align="center" flexWrap="wrap">
+                                    <Text fontSize="13px" color={UI_TOKENS.textMuted}>
+                                      Cantidad:
+                                      <Text
+                                        as="span"
+                                        fontWeight="600"
+                                        color={UI_TOKENS.headingColor}
+                                        ml="8px"
+                                      >
+                                        {it.cantidad}
+                                      </Text>
+                                    </Text>
+
+                                    <HStack bg="#F4F4F5" borderRadius="full" h="26px" px="4px" gap="3px">
+                                      <IconButton
+                                        aria-label="Restar unidad"
+                                        size="2xs"
+                                        boxSize="20px"
+                                        minW="20px"
+                                        borderRadius="full"
+                                        variant="plain"
+                                        onClick={() =>
+                                          setCart((prev) => ({
+                                            ...prev,
+                                            [it.productId]: Math.max(0, (prev[it.productId] ?? 1) - 1),
+                                          }))
+                                        }
+                                      >
+                                        <LuMinus size={11} />
+                                      </IconButton>
+                                      <IconButton
+                                        aria-label="Sumar unidad"
+                                        size="2xs"
+                                        boxSize="20px"
+                                        minW="20px"
+                                        borderRadius="full"
+                                        variant="plain"
+                                        onClick={() => {
+                                          if (matchedProd && it.cantidad + 1 > matchedProd.stock) return
+                                          setCart((prev) => ({
+                                            ...prev,
+                                            [it.productId]: it.cantidad + 1,
+                                          }))
+                                        }}
+                                      >
+                                        <LuPlus size={11} />
+                                      </IconButton>
+                                    </HStack>
+                                  </HStack>
+                                </Box>
+                              </HStack>
+
+                              <HStack gap="12px" align="center" flexShrink={0}>
+                                <Text
+                                  fontSize="17px"
+                                  fontWeight="700"
+                                  color={UI_TOKENS.textPrimary}
+                                  style={{ fontVariantNumeric: 'tabular-nums' }}
+                                >
+                                  {formatCop(it.precioUnitario * it.cantidad)}
                                 </Text>
 
-                                <HStack bg="#F4F4F5" borderRadius="full" h="26px" px="4px" gap="3px">
-                                  <IconButton
-                                    aria-label="Restar unidad"
-                                    size="2xs"
-                                    boxSize="20px"
-                                    minW="20px"
-                                    borderRadius="full"
-                                    variant="plain"
-                                    onClick={() =>
-                                      setCart((prev) => ({
-                                        ...prev,
-                                        [it.productId]: Math.max(0, (prev[it.productId] ?? 1) - 1),
-                                      }))
-                                    }
-                                  >
-                                    <LuMinus size={11} />
-                                  </IconButton>
-                                  <IconButton
-                                    aria-label="Sumar unidad"
-                                    size="2xs"
-                                    boxSize="20px"
-                                    minW="20px"
-                                    borderRadius="full"
-                                    variant="plain"
-                                    onClick={() => {
-                                      if (matchedProd && it.cantidad + 1 > matchedProd.stock) return
-                                      setCart((prev) => ({
-                                        ...prev,
-                                        [it.productId]: it.cantidad + 1,
-                                      }))
-                                    }}
-                                  >
-                                    <LuPlus size={11} />
-                                  </IconButton>
-                                </HStack>
+                                <IconButton
+                                  aria-label="Borrar producto del carrito"
+                                  size="xs"
+                                  boxSize="32px"
+                                  minW="32px"
+                                  borderRadius="8px"
+                                  variant="plain"
+                                  bg={UI_TOKENS.mutedBg}
+                                  color={UI_TOKENS.textMuted}
+                                  _hover={{ bg: UI_TOKENS.errorBg, color: UI_TOKENS.errorText }}
+                                  onClick={() =>
+                                    setCart((prev) => ({
+                                      ...prev,
+                                      [it.productId]: 0,
+                                    }))
+                                  }
+                                >
+                                  <LuTrash2 size={14} />
+                                </IconButton>
                               </HStack>
-                            </Box>
-                          </HStack>
+                            </Flex>
+                          )
+                        })}
+                      </Stack>
+                    </Box>
+                  </GridItem>
 
-                          <HStack gap="12px" align="center" flexShrink={0}>
-                            <Text
-                              fontSize="18px"
-                              fontWeight="700"
-                              color={UI_TOKENS.textPrimary}
-                              style={{ fontVariantNumeric: 'tabular-nums' }}
-                            >
-                              {formatCop(it.precioUnitario * it.cantidad)}
-                            </Text>
-
-                            <IconButton
-                              aria-label="Borrar producto del carrito"
-                              size="xs"
-                              boxSize="32px"
-                              minW="32px"
-                              borderRadius="8px"
-                              variant="plain"
-                              bg={UI_TOKENS.mutedBg}
-                              color={UI_TOKENS.textMuted}
-                              _hover={{ bg: UI_TOKENS.errorBg, color: UI_TOKENS.errorText }}
-                              onClick={() =>
-                                setCart((prev) => ({
-                                  ...prev,
-                                  [it.productId]: 0,
-                                }))
-                              }
-                            >
-                              <LuTrash2 size={14} />
-                            </IconButton>
-                          </HStack>
-                        </Flex>
-                      )
-                    })}
-                  </Stack>
-
-                  <Stack gap="16px">
+                  {/* Columna derecha: Resumen de la compra */}
+                  <GridItem colSpan={1}>
                     <Box
-                      bg="#FAFAFA"
-                      borderRadius="16px"
-                      p={{ base: '16px', md: '24px' }}
+                      bg="white"
+                      p="22px"
+                      borderRadius="24px"
+                      border="1px solid"
+                      borderColor="#F4F4F5"
+                      boxShadow={UI_TOKENS.cardShadow}
                     >
-                      <Box w={{ base: 'full', md: '360px' }} ml="auto">
-                        <Stack gap="10px" fontSize="14px">
-                          <Flex justify="space-between" align="center">
-                            <Text color={UI_TOKENS.textMuted}>Subtotal</Text>
-                            <Text
-                              fontWeight="600"
-                              color={UI_TOKENS.textPrimary}
-                              style={{ fontVariantNumeric: 'tabular-nums' }}
-                            >
-                              {formatCop(cartOnlyTotals.subtotal)}
-                            </Text>
-                          </Flex>
+                      <Box bg="#F4F4F5" borderRadius="10px" px="14px" py="9px" mb="16px">
+                        <Text fontSize="14px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                          Resumen de la compra
+                        </Text>
+                      </Box>
 
-                          <Flex justify="space-between" align="center">
-                            <Text color={UI_TOKENS.textMuted}>Impuestos</Text>
-                            <Text
-                              fontWeight="600"
-                              color={UI_TOKENS.textPrimary}
-                              style={{ fontVariantNumeric: 'tabular-nums' }}
-                            >
-                              {formatCop(cartOnlyTotals.impuestos)}
-                            </Text>
-                          </Flex>
-                        </Stack>
-
-                        <Box borderTop="1px solid" borderColor="#E4E4E7" my="14px" />
+                      <Stack gap="10px" fontSize="13px" mb="18px">
+                        <Flex justify="space-between" align="center">
+                          <Text color={UI_TOKENS.textMuted}>Subtotal</Text>
+                          <Text
+                            fontWeight="600"
+                            color={UI_TOKENS.textPrimary}
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {formatCop(cartOnlyTotals.subtotal)}
+                          </Text>
+                        </Flex>
 
                         <Flex justify="space-between" align="center">
-                          <Text fontSize="15px" color={UI_TOKENS.textMuted}>
+                          <Text color={UI_TOKENS.textMuted}>Impuestos</Text>
+                          <Text
+                            fontWeight="600"
+                            color={UI_TOKENS.textPrimary}
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {formatCop(cartOnlyTotals.impuestos)}
+                          </Text>
+                        </Flex>
+
+                        <Flex
+                          justify="space-between"
+                          align="center"
+                          pt="12px"
+                          mt="2px"
+                          borderTop="1px solid"
+                          borderColor={UI_TOKENS.border}
+                        >
+                          <Text fontWeight="700" color={UI_TOKENS.headingColor}>
                             Total
                           </Text>
                           <Text
-                            fontSize="20px"
+                            fontSize="19px"
                             fontWeight="700"
                             color={UI_TOKENS.brandOrange}
                             style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -2739,44 +3397,44 @@ export function TiendaSubmodule({
                             {formatCop(cartOnlyTotals.total)}
                           </Text>
                         </Flex>
-                      </Box>
+                      </Stack>
+
+                      <Stack gap="10px">
+                        <Button
+                          w="full"
+                          h="40px"
+                          borderRadius="full"
+                          bg={UI_TOKENS.brandOrange}
+                          color="white"
+                          fontSize="13px"
+                          fontWeight="600"
+                          _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                          onClick={() => {
+                            setCheckoutError('')
+                            setTab('formulario')
+                          }}
+                        >
+                          Continuar con el pedido
+                        </Button>
+
+                        <Button
+                          w="full"
+                          h="38px"
+                          borderRadius="full"
+                          variant="plain"
+                          bg={UI_TOKENS.mutedBg}
+                          color={UI_TOKENS.textPrimary}
+                          fontSize="13px"
+                          fontWeight="600"
+                          _hover={{ bg: '#E4E4E7' }}
+                          onClick={() => setTab('front')}
+                        >
+                          Seguir comprando
+                        </Button>
+                      </Stack>
                     </Box>
-
-                    <Flex justify="flex-end" gap="12px" flexWrap="wrap">
-                      <Button
-                        h="38px"
-                        px="18px"
-                        borderRadius="full"
-                        variant="plain"
-                        bg={UI_TOKENS.mutedBg}
-                        color={UI_TOKENS.textPrimary}
-                        fontSize="13px"
-                        fontWeight="600"
-                        _hover={{ bg: '#E4E4E7' }}
-                        onClick={() => setTab('front')}
-                      >
-                        Seguir comprando
-                      </Button>
-
-                      <Button
-                        h="38px"
-                        px="24px"
-                        borderRadius="full"
-                        bg={UI_TOKENS.brandOrange}
-                        color="white"
-                        fontSize="13px"
-                        fontWeight="600"
-                        _hover={{ bg: UI_TOKENS.brandOrangeHover }}
-                        onClick={() => {
-                          setCheckoutError('')
-                          setTab('formulario')
-                        }}
-                      >
-                        Continuar con el pedido
-                      </Button>
-                    </Flex>
-                  </Stack>
-                </Flex>
+                  </GridItem>
+                </Grid>
               )}
             </Stack>
           )}
@@ -3133,7 +3791,68 @@ export function TiendaSubmodule({
                               />
                             </Box>
 
-                            <Box>
+                            <Box
+                      p="14px 16px"
+                      borderRadius="12px"
+                      bg={buyerForm.esPedidoInterno ? UI_TOKENS.brandOrangeSoft : UI_TOKENS.subCardBg}
+                      border="1px solid"
+                      borderColor={buyerForm.esPedidoInterno ? UI_TOKENS.brandOrange : UI_TOKENS.border}
+                    >
+                      <Text fontSize="13px" fontWeight="600" color={UI_TOKENS.headingColor} mb="10px">
+                        ¿Es un pedido interno?
+                      </Text>
+                      <HStack gap="20px" flexWrap="wrap">
+                        <label
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            cursor: 'pointer',
+                            fontSize: '13px',
+                            fontWeight: buyerForm.esPedidoInterno ? 600 : 400,
+                            color: UI_TOKENS.textPrimary,
+                          }}
+                        >
+                          <input
+                            type="radio"
+                            name="esPedidoInterno"
+                            value="si"
+                            checked={buyerForm.esPedidoInterno === true}
+                            onChange={() =>
+                              setBuyerForm({ ...buyerForm, esPedidoInterno: true })
+                            }
+                            style={{ accentColor: UI_TOKENS.brandOrange, width: 16, height: 16 }}
+                          />
+                          Sí (envío gratis)
+                        </label>
+
+                        <label
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            cursor: 'pointer',
+                            fontSize: '13px',
+                            fontWeight: !buyerForm.esPedidoInterno ? 600 : 400,
+                            color: UI_TOKENS.textPrimary,
+                          }}
+                        >
+                          <input
+                            type="radio"
+                            name="esPedidoInterno"
+                            value="no"
+                            checked={buyerForm.esPedidoInterno === false}
+                            onChange={() =>
+                              setBuyerForm({ ...buyerForm, esPedidoInterno: false })
+                            }
+                            style={{ accentColor: UI_TOKENS.brandOrange, width: 16, height: 16 }}
+                          />
+                          No (aplican tarifas de envío)
+                        </label>
+                      </HStack>
+                    </Box>
+
+                    <Box>
                               <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="5px">
                                 Notas del envío
                               </Text>
@@ -3274,21 +3993,31 @@ export function TiendaSubmodule({
                           <Text color={UI_TOKENS.textMuted}>Costo de envío</Text>
                           <Text
                             fontWeight="600"
-                            color={autoShipping.ready ? UI_TOKENS.textPrimary : UI_TOKENS.textSubtle}
-                            fontSize={autoShipping.ready ? '13px' : '12px'}
+                            color={
+                              buyerForm.esPedidoInterno
+                                ? '#16A34A'
+                                : autoShipping.ready
+                                  ? UI_TOKENS.textPrimary
+                                  : UI_TOKENS.textSubtle
+                            }
+                            fontSize={buyerForm.esPedidoInterno || autoShipping.ready ? '13px' : '12px'}
                             style={{ fontVariantNumeric: 'tabular-nums' }}
                           >
-                            {autoShipping.ready
-                              ? formatCop(checkoutTotals.costoEnvio)
-                              : 'Completa destino'}
+                            {buyerForm.esPedidoInterno
+                              ? 'Gratis ($0)'
+                              : autoShipping.ready
+                                ? formatCop(checkoutTotals.costoEnvio)
+                                : 'Completa destino'}
                           </Text>
                         </Flex>
                         <Text fontSize="11px" color={UI_TOKENS.textSubtle} mt="2px">
-                          {autoShipping.ready
-                            ? `Calculado para ${autoShipping.etiquetaDestino}`
-                            : buyerForm.enviarDireccionDiferente
-                              ? 'Selecciona departamento y ciudad de envío'
-                              : 'Ingresa departamento, ciudad y dirección'}
+                          {buyerForm.esPedidoInterno
+                            ? 'Pedido interno: no aplica costo de envío'
+                            : autoShipping.ready
+                              ? `Calculado para ${autoShipping.etiquetaDestino}`
+                              : buyerForm.enviarDireccionDiferente
+                                ? 'Selecciona departamento y ciudad de envío'
+                                : 'Ingresa departamento, ciudad y dirección'}
                         </Text>
                       </Box>
                       <Flex justify="space-between">
@@ -3988,13 +4717,14 @@ export function TiendaSubmodule({
                               <Table.ColumnHeader
                                 key={col}
                                 h="44px"
+                                py="0"
                                 px="14px"
                                 bg="#F4F4F5"
                                 borderBottom="none"
                                 borderLeftRadius={i === 0 ? '8px' : undefined}
                                 borderRightRadius={i === arr.length - 1 ? '8px' : undefined}
                                 fontSize="12px"
-                                fontWeight="600"
+                                fontWeight="500"
                                 color={UI_TOKENS.headingColor}
                               >
                                 {col}
@@ -4007,6 +4737,7 @@ export function TiendaSubmodule({
                             <Table.Row
                               key={ord.id}
                               cursor="pointer"
+                              bg="transparent"
                               _hover={{ bg: UI_TOKENS.subCardBg }}
                               onClick={() => setDetailOrder(ord)}
                             >
@@ -4227,13 +4958,14 @@ export function TiendaSubmodule({
                               <Table.ColumnHeader
                                 key={col}
                                 h="44px"
+                                py="0"
                                 px="14px"
                                 bg="#F4F4F5"
                                 borderBottom="none"
                                 borderLeftRadius={i === 0 ? '8px' : undefined}
                                 borderRightRadius={i === arr.length - 1 ? '8px' : undefined}
                                 fontSize="12px"
-                                fontWeight="600"
+                                fontWeight="500"
                                 color={UI_TOKENS.headingColor}
                               >
                                 {col}
@@ -4243,7 +4975,7 @@ export function TiendaSubmodule({
                         </Table.Header>
                         <Table.Body>
                           {filteredProducts.map((p) => (
-                            <Table.Row key={p.id} _hover={{ bg: UI_TOKENS.subCardBg }}>
+                            <Table.Row key={p.id} bg="transparent" _hover={{ bg: UI_TOKENS.subCardBg }}>
                               <Table.Cell py="10px" px="14px" borderBottom="none">
                                 <HStack gap="12px">
                                   <Box
@@ -4380,13 +5112,14 @@ export function TiendaSubmodule({
                             <Table.ColumnHeader
                               key={col}
                               h="44px"
+                              py="0"
                               px="14px"
                               bg="#F4F4F5"
                               borderBottom="none"
                               borderLeftRadius={i === 0 ? '8px' : undefined}
                               borderRightRadius={i === arr.length - 1 ? '8px' : undefined}
                               fontSize="12px"
-                              fontWeight="600"
+                              fontWeight="500"
                               color={UI_TOKENS.headingColor}
                             >
                               {col}
@@ -4396,7 +5129,7 @@ export function TiendaSubmodule({
                       </Table.Header>
                       <Table.Body>
                         {filteredShippings.map((env) => (
-                          <Table.Row key={env.id} h="44px" _hover={{ bg: UI_TOKENS.subCardBg }}>
+                          <Table.Row key={env.id} h="44px" bg="transparent" _hover={{ bg: UI_TOKENS.subCardBg }}>
                             <Table.Cell px="14px" borderBottom="none" fontSize="13px" fontWeight="500">
                               {env.zona}
                             </Table.Cell>

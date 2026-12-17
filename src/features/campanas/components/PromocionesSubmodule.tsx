@@ -5,6 +5,7 @@ import {
   Button,
   Dialog,
   Flex,
+  HoverCard,
   HStack,
   IconButton,
   Input,
@@ -29,11 +30,14 @@ import {
   GRUPOS_ESTACIONES_CATALOG,
   MEDIOS_PROMO_CATALOG,
   ORIGENES_PROMO_CATALOG,
+  sortTmCouponsDesc,
+  type AreaTmCouponsRow,
+  type AreaTmEdsRow,
   type CampanaEntity,
   type PromoDailyPoint,
 } from '../domain'
 
-type PromoTab = 'dashboard' | 'usuarios' | 'codigos'
+type PromoTab = 'dashboard' | 'usuarios' | 'codigos' | 'estaciones' | 'areas'
 
 interface OrgFilterState {
   area: string
@@ -121,6 +125,80 @@ function filterPromoPoints(points: PromoDailyPoint[], f: OrgFilterState): PromoD
 
 function countOrgFilters(f: OrgFilterState): number {
   return Object.values(f).filter(Boolean).length
+}
+
+function KpiCardWithPctIndicator({
+  label,
+  value,
+  percent,
+  highlighted = false,
+  flat = false,
+}: {
+  label: string
+  value: string | number
+  percent: number
+  highlighted?: boolean
+  flat?: boolean
+}) {
+  const clampedPct = Math.max(0, Math.min(100, Math.round(percent)))
+  return (
+    <Flex
+      direction="row"
+      align="center"
+      justify="space-between"
+      px="20px"
+      h="86px"
+      borderRadius="16px"
+      background={
+        highlighted
+          ? UI_TOKENS.brandOrangeGradient
+          : flat
+            ? 'transparent'
+            : UI_TOKENS.cardBg
+      }
+      color={highlighted ? 'white' : UI_TOKENS.headingColor}
+      border={highlighted || flat ? 'none' : '1px solid'}
+      borderColor="#F4F4F5"
+      boxShadow={flat ? 'none' : UI_TOKENS.cardShadow}
+      gap={3}
+    >
+      <Text
+        fontSize="14px"
+        fontWeight="500"
+        lineHeight="1.2"
+        color={highlighted ? 'white' : UI_TOKENS.headingColor}
+      >
+        {label}
+      </Text>
+      <HStack align="center" gap="8px" flexShrink={0}>
+        <Text
+          fontFamily="body"
+          fontSize={{ base: '28px', md: '34px' }}
+          fontWeight="700"
+          lineHeight="1"
+          letterSpacing="-0.02em"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+          color={highlighted ? 'white' : UI_TOKENS.headingColor}
+        >
+          {value}
+        </Text>
+        <Badge
+          borderRadius="full"
+          px="8px"
+          h="22px"
+          display="inline-flex"
+          alignItems="center"
+          bg={highlighted ? 'rgba(255, 255, 255, 0.22)' : UI_TOKENS.brandOrangeSoft}
+          color={highlighted ? 'white' : UI_TOKENS.brandOrange}
+          fontSize="12px"
+          fontWeight="700"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          {clampedPct}%
+        </Badge>
+      </HStack>
+    </Flex>
+  )
 }
 
 function SemiGaugeCard({
@@ -247,12 +325,67 @@ function DonutMethodsCard({ points }: { points: PromoDailyPoint[] }) {
   )
 }
 
+const MONTH_SHORT_NAMES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+const DAYS_IN_MONTH_2026 = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+function buildMonthComparisonPoints(points: PromoDailyPoint[], scaleRatio: number) {
+  if (points.length === 0 || scaleRatio <= 0) return []
+  const byDate = new Map(points.map((p) => [p.fecha, p]))
+  const refParts = (points[0]?.fecha ?? '2026-12-01').split('-')
+  const yearNum = Number(refParts[0]) || 2026
+  const monthIdx = Math.max(0, Math.min(11, (Number(refParts[1]) || 12) - 1))
+  const mm = String(monthIdx + 1).padStart(2, '0')
+  const isLeap = (yearNum % 4 === 0 && yearNum % 100 !== 0) || yearNum % 400 === 0
+  const daysInMonth = monthIdx === 1 && isLeap ? 29 : DAYS_IN_MONTH_2026[monthIdx]
+  const monthLabel = MONTH_SHORT_NAMES[monthIdx]
+
+  const result: {
+    fecha: string
+    label: string
+    fullDateLabel: string
+    usuariosActual: number
+    usuariosAnterior: number
+    canjesActual: number
+    canjesAnterior: number
+  }[] = []
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dd = String(d).padStart(2, '0')
+    const fecha = `${yearNum}-${mm}-${dd}`
+    const hit = byDate.get(fecha)
+    const dayIdx = d - 1
+    if (hit) {
+      result.push({
+        fecha,
+        label: `${dd} ${monthLabel}`,
+        fullDateLabel: `${dd} ${monthLabel} ${yearNum}`,
+        usuariosActual: hit.usuariosActual,
+        usuariosAnterior: hit.usuariosAnterior,
+        canjesActual: hit.canjesActual,
+        canjesAnterior: hit.canjesAnterior,
+      })
+    } else {
+      const wave = 1 + Math.sin(dayIdx / 5) * 0.24 + (dayIdx % 5) * 0.04
+      result.push({
+        fecha,
+        label: `${dd} ${monthLabel}`,
+        fullDateLabel: `${dd} ${monthLabel} ${yearNum}`,
+        usuariosActual: Math.max(1, Math.round((120 + (dayIdx * 17) % 90) * wave * scaleRatio)),
+        usuariosAnterior: Math.max(1, Math.round((95 + (dayIdx * 13) % 75) * wave * scaleRatio)),
+        canjesActual: Math.max(1, Math.round((190 + (dayIdx * 23) % 140) * wave * scaleRatio)),
+        canjesAnterior: Math.max(1, Math.round((145 + (dayIdx * 19) % 110) * wave * scaleRatio)),
+      })
+    }
+  }
+  return result
+}
+
 function DualYoYBarCard({
   title,
   items,
 }: {
   title: string
-  items: { label: string; current: number; previous: number }[]
+  items: { label: string; fullDateLabel?: string; current: number; previous: number }[]
 }) {
   const maxVal = Math.max(1, ...items.flatMap((i) => [i.current, i.previous]))
 
@@ -265,7 +398,7 @@ function DualYoYBarCard({
         <HStack gap="12px" fontSize="11px" color={UI_TOKENS.textMuted}>
           <HStack gap="5px">
             <Box boxSize="7px" borderRadius="2px" bg={UI_TOKENS.brandOrange} />
-            <Text>Actual (2026)</Text>
+            <Text>Año en curso</Text>
           </HStack>
           <HStack gap="5px">
             <Box boxSize="7px" borderRadius="2px" bg="#D4D4D8" />
@@ -279,35 +412,121 @@ function DualYoYBarCard({
           Sin datos para los filtros seleccionados.
         </Text>
       ) : (
-        <Flex align="flex-end" justify="space-around" h="150px" gap="10px" pt="12px">
-          {items.map((it) => {
-            const hCurr = Math.max(8, Math.round((it.current / maxVal) * 112))
-            const hPrev = Math.max(8, Math.round((it.previous / maxVal) * 112))
-            return (
-              <Flex key={it.label} direction="column" align="center" gap="8px">
-                <HStack align="flex-end" gap="5px" h="116px">
-                  <Box
-                    w="10px"
-                    h={`${hPrev}px`}
-                    bg="#D4D4D8"
-                    borderTopRadius="6px"
-                    title={`Año anterior: ${it.previous}`}
-                  />
-                  <Box
-                    w="10px"
-                    h={`${hCurr}px`}
-                    bg={UI_TOKENS.brandOrange}
-                    borderTopRadius="6px"
-                    title={`Actual: ${it.current}`}
-                  />
-                </HStack>
-                <Text fontSize="11px" color={UI_TOKENS.textMuted}>
-                  {it.label}
-                </Text>
-              </Flex>
-            )
-          })}
-        </Flex>
+        <Box overflowX="auto" pb="6px">
+          <Flex
+            align="flex-end"
+            justify="space-between"
+            h="168px"
+            gap="3px"
+            pt="12px"
+            minW={items.length > 16 ? '760px' : 'full'}
+          >
+            {items.map((it) => {
+              const hCurr = Math.max(8, Math.round((it.current / maxVal) * 112))
+              const hPrev = Math.max(8, Math.round((it.previous / maxVal) * 112))
+              return (
+                <HoverCard.Root
+                  key={it.label}
+                  openDelay={40}
+                  closeDelay={80}
+                  positioning={{ placement: 'top', flip: true, gutter: 8 }}
+                >
+                  <HoverCard.Trigger asChild>
+                    <Flex
+                      direction="column"
+                      align="center"
+                      gap="6px"
+                      flex="1"
+                      minW="22px"
+                      px="2px"
+                      py="4px"
+                      borderRadius="8px"
+                      cursor="pointer"
+                      transition="background 0.12s ease"
+                      _hover={{ bg: UI_TOKENS.subCardBg }}
+                    >
+                      <HStack align="flex-end" gap="2px" h="116px">
+                        <Box
+                          w="6px"
+                          h={`${hPrev}px`}
+                          bg="#D4D4D8"
+                          borderTopRadius="3px"
+                        />
+                        <Box
+                          w="6px"
+                          h={`${hCurr}px`}
+                          bg={UI_TOKENS.brandOrange}
+                          borderTopRadius="3px"
+                        />
+                      </HStack>
+                      <Text
+                        fontSize="9px"
+                        color={UI_TOKENS.textMuted}
+                        whiteSpace="nowrap"
+                      >
+                        {it.label}
+                      </Text>
+                    </Flex>
+                  </HoverCard.Trigger>
+
+                  <Portal>
+                    <HoverCard.Positioner zIndex={1850}>
+                      <HoverCard.Content
+                        w="215px"
+                        p="12px 14px"
+                        bg="white"
+                        borderRadius="14px"
+                        border="1px solid"
+                        borderColor={UI_TOKENS.border}
+                        boxShadow="0 14px 34px rgba(24, 24, 27, 0.14)"
+                      >
+                        <HoverCard.Arrow>
+                          <HoverCard.ArrowTip bg="white" borderColor={UI_TOKENS.border} />
+                        </HoverCard.Arrow>
+                        <Text
+                          fontSize="12px"
+                          fontWeight="700"
+                          color={UI_TOKENS.headingColor}
+                          mb="8px"
+                        >
+                          {it.fullDateLabel ?? it.label}
+                        </Text>
+                        <Stack gap="6px" fontSize="12px">
+                          <Flex justify="space-between" align="center" gap="8px">
+                            <HStack gap="6px">
+                              <Box boxSize="8px" borderRadius="2px" bg={UI_TOKENS.brandOrange} />
+                              <Text color={UI_TOKENS.textMuted}>Año en curso</Text>
+                            </HStack>
+                            <Text
+                              fontWeight="700"
+                              color={UI_TOKENS.headingColor}
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {it.current.toLocaleString('es-CO')}
+                            </Text>
+                          </Flex>
+                          <Flex justify="space-between" align="center" gap="8px">
+                            <HStack gap="6px">
+                              <Box boxSize="8px" borderRadius="2px" bg="#D4D4D8" />
+                              <Text color={UI_TOKENS.textMuted}>Año anterior</Text>
+                            </HStack>
+                            <Text
+                              fontWeight="600"
+                              color={UI_TOKENS.textPrimary}
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {it.previous.toLocaleString('es-CO')}
+                            </Text>
+                          </Flex>
+                        </Stack>
+                      </HoverCard.Content>
+                    </HoverCard.Positioner>
+                  </Portal>
+                </HoverCard.Root>
+              )
+            })}
+          </Flex>
+        </Box>
       )}
     </Box>
   )
@@ -605,6 +824,24 @@ export function PromocionesSubmodule({
   const [codeDraft, setCodeDraft] = useState<OrgFilterState>(EMPTY_ORG_FILTER)
   const [codeApplied, setCodeApplied] = useState<OrgFilterState>(EMPTY_ORG_FILTER)
 
+  // 4. Filtros Estaciones Promociones
+  const emptyStationFilter = {
+    pbl: '',
+    grupo: '',
+    razonSocialId: '',
+    tmLider: '',
+    area: '',
+    campana: '',
+    origen: '',
+    medio: '',
+  }
+  const [stationDraft, setStationDraft] = useState(emptyStationFilter)
+  const [stationApplied, setStationApplied] = useState(emptyStationFilter)
+
+  // 5. Filtros Áreas Promociones
+  const [areaDraft, setAreaDraft] = useState<OrgFilterState>(EMPTY_ORG_FILTER)
+  const [areaApplied, setAreaApplied] = useState<OrgFilterState>(EMPTY_ORG_FILTER)
+
   // Conteo de filtros activos por pestaña
   const dashFilterCount = countOrgFilters(dashApplied)
   const userFilterCount =
@@ -616,12 +853,19 @@ export function PromocionesSubmodule({
     (attrApplied.origen ? 1 : 0) +
     (attrApplied.medio ? 1 : 0)
   const codeFilterCount = countOrgFilters(codeApplied)
+  const stationFilterCount = Object.values(stationApplied).filter(Boolean).length
+  const areaFilterCount = countOrgFilters(areaApplied)
+
   const activeTabFilterCount =
     subTab === 'dashboard'
       ? dashFilterCount
       : subTab === 'usuarios'
         ? userFilterCount
-        : codeFilterCount
+        : subTab === 'codigos'
+          ? codeFilterCount
+          : subTab === 'estaciones'
+            ? stationFilterCount
+            : areaFilterCount
 
   const openFiltersForCurrentTab = () => {
     if (subTab === 'dashboard') {
@@ -631,8 +875,12 @@ export function PromocionesSubmodule({
       setFechaFinDraft(userRangeApplied.fin)
       setCorteDraft(userRangeApplied.corte)
       setAttrDraft(attrApplied)
-    } else {
+    } else if (subTab === 'codigos') {
       setCodeDraft(codeApplied)
+    } else if (subTab === 'estaciones') {
+      setStationDraft(stationApplied)
+    } else {
+      setAreaDraft(areaApplied)
     }
     setFilterModalOpen(true)
   }
@@ -647,8 +895,12 @@ export function PromocionesSubmodule({
         corte: corteDraft,
       })
       setAttrApplied(attrDraft)
-    } else {
+    } else if (subTab === 'codigos') {
       setCodeApplied(codeDraft)
+    } else if (subTab === 'estaciones') {
+      setStationApplied(stationDraft)
+    } else {
+      setAreaApplied(areaDraft)
     }
     setFilterModalOpen(false)
     toaster.create({ title: 'Filtros aplicados', type: 'success' })
@@ -665,9 +917,15 @@ export function PromocionesSubmodule({
       setUserRangeApplied({ ...DEFAULT_USER_DATES })
       setAttrDraft({ campana: '', origen: '', medio: '' })
       setAttrApplied({ campana: '', origen: '', medio: '' })
-    } else {
+    } else if (subTab === 'codigos') {
       setCodeDraft(EMPTY_ORG_FILTER)
       setCodeApplied(EMPTY_ORG_FILTER)
+    } else if (subTab === 'estaciones') {
+      setStationDraft(emptyStationFilter)
+      setStationApplied(emptyStationFilter)
+    } else {
+      setAreaDraft(EMPTY_ORG_FILTER)
+      setAreaApplied(EMPTY_ORG_FILTER)
     }
     setFilterModalOpen(false)
   }
@@ -686,6 +944,7 @@ export function PromocionesSubmodule({
     Math.max(campana.edsConCanjesBase, campana.estacionesInscritasIds.length) * ratioFilters,
   )
   const pctCanjeados = Math.round((totalCanjesDash / totalEntregadosDash) * 100)
+  const monthDashPoints = buildMonthComparisonPoints(dashPoints, ratioFilters)
 
   // Cálculos Usuarios
   const userPoints = campana.promoSeries.filter(
@@ -742,10 +1001,156 @@ export function PromocionesSubmodule({
     return accEntregas
   })
 
+  // Datos y métricas del apartado Estaciones
+  const allStationRows = operadoresStore.estaciones
+    .filter((eds) => eds.estado !== 'eliminado')
+    .map((eds, idx) => {
+      const rs = operadoresStore.razonesSociales.find((r) => r.id === eds.razonSocialId)
+      const hasCanje = eds.estado === 'activo' && (campana.estacionesInscritasIds.includes(eds.id) || idx % 2 === 0)
+      const cuponesRegistrados = hasCanje ? 42 + ((idx * 37) % 190) : 0
+      const grupo = GRUPOS_ESTACIONES_CATALOG[idx % GRUPOS_ESTACIONES_CATALOG.length]
+      const origen = ORIGENES_PROMO_CATALOG[idx % ORIGENES_PROMO_CATALOG.length]
+      const medio = MEDIOS_PROMO_CATALOG[idx % MEDIOS_PROMO_CATALOG.length]
+      const campanaLabel = idx % 2 === 0 ? campana.nombre : 'Ola General 2026'
+      return {
+        id: eds.id,
+        pbl: eds.pbl,
+        nombre: eds.nombre,
+        ciudad: eds.ciudad,
+        area: eds.area,
+        tm: eds.gestorCampana,
+        tmLider: eds.tmLider,
+        razonSocialId: eds.razonSocialId,
+        razonSocial: rs?.nombre ?? 'Sin Razón Social',
+        grupo,
+        campana: campanaLabel,
+        origen,
+        medio,
+        hasCanje,
+        cuponesRegistrados,
+      }
+    })
+
+  const filteredStationRows = allStationRows.filter((row) => {
+    if (
+      stationApplied.pbl &&
+      !row.pbl.toLowerCase().includes(stationApplied.pbl.toLowerCase()) &&
+      !row.nombre.toLowerCase().includes(stationApplied.pbl.toLowerCase())
+    ) {
+      return false
+    }
+    if (stationApplied.grupo && row.grupo !== stationApplied.grupo) return false
+    if (stationApplied.razonSocialId && row.razonSocialId !== stationApplied.razonSocialId) return false
+    if (stationApplied.tmLider && row.tmLider !== stationApplied.tmLider) return false
+    if (stationApplied.area && row.area !== stationApplied.area) return false
+    if (stationApplied.campana && row.campana !== stationApplied.campana) return false
+    if (stationApplied.origen && row.origen !== stationApplied.origen) return false
+    if (stationApplied.medio && row.medio !== stationApplied.medio) return false
+    return true
+  })
+
+  const totalStationsCount = filteredStationRows.length
+  const stationsWithCanjeCount = filteredStationRows.filter((r) => r.hasCanje).length
+  const stationsWithCanjePct =
+    totalStationsCount > 0 ? Math.round((stationsWithCanjeCount / totalStationsCount) * 100) : 0
+  const totalCuponesEstaciones = filteredStationRows.reduce((acc, r) => acc + r.cuponesRegistrados, 0)
+  const totalEntregadosRef = Math.max(1, totalCuponesEstaciones, campana.metaCodigos)
+  const cuponesEstacionesPct =
+    totalCuponesEstaciones > 0
+      ? Math.min(100, Math.round((totalCuponesEstaciones / totalEntregadosRef) * 100))
+      : 0
+
+  // Datos y métricas del apartado Áreas
+  const areaFilteredStations = allStationRows.filter((row) => {
+    if (areaApplied.area && row.area !== areaApplied.area) return false
+    if (areaApplied.grupo && row.grupo !== areaApplied.grupo) return false
+    if (areaApplied.rsId && row.razonSocialId !== areaApplied.rsId) return false
+    if (areaApplied.tmLider && row.tmLider !== areaApplied.tmLider) return false
+    if (areaApplied.campanaWave && row.campana !== areaApplied.campanaWave) return false
+    if (areaApplied.origen && row.origen !== areaApplied.origen) return false
+    if (areaApplied.medio && row.medio !== areaApplied.medio) return false
+    return true
+  })
+
+  const areaInscribedStations = areaFilteredStations.filter((row) =>
+    campana.estacionesInscritasIds.includes(row.id),
+  )
+  const areasEdsInscritasCount = areaInscribedStations.length
+  const areasEdsInscritasPct =
+    areaFilteredStations.length > 0
+      ? Math.round((areasEdsInscritasCount / areaFilteredStations.length) * 100)
+      : 0
+
+  const areaPromoPoints = filterPromoPoints(campana.promoSeries, areaApplied)
+  const areasCuponesEntregadosBase = areaPromoPoints.reduce((acc, p) => acc + p.codigosEntregados, 0)
+  const areasCuponesCanjeadosBase = areaPromoPoints.reduce((acc, p) => acc + p.canjesActual, 0)
+
+  // Agrupación por TM Líder (Lista 1: TM Líder + EDS, Lista 2: Cupones por TM Líder ordenada desc por canjeados)
+  const tmCatalogList = Array.from(
+    new Set([
+      ...TM_LIDERES_CATALOG,
+      ...allStationRows.map((r) => r.tmLider),
+    ]),
+  ).filter((tm) => !areaApplied.tmLider || tm === areaApplied.tmLider)
+
+  const tmLiderEdsRows: AreaTmEdsRow[] = tmCatalogList
+    .map((tm) => {
+      const edsForTm = areaInscribedStations.filter((r) => r.tmLider === tm).length
+      return { tmLider: tm, edsCount: edsForTm }
+    })
+    .filter((row) => row.edsCount > 0 || !countOrgFilters(areaApplied))
+
+  const totalTmLiderCount = tmLiderEdsRows.length
+  const totalEdsInTmList = tmLiderEdsRows.reduce((acc, r) => acc + r.edsCount, 0)
+
+  const tmLiderCouponsRows: AreaTmCouponsRow[] = sortTmCouponsDesc(
+    tmLiderEdsRows.map((tmRow, idx) => {
+      const ptsForTm = areaPromoPoints.filter((p) => p.tmLider === tmRow.tmLider)
+      const stationCouponsFallback = areaFilteredStations
+        .filter((s) => s.tmLider === tmRow.tmLider)
+        .reduce((acc, s) => acc + s.cuponesRegistrados, 0)
+      const entregados =
+        ptsForTm.length > 0
+          ? ptsForTm.reduce((acc, p) => acc + p.codigosEntregados, 0)
+          : stationCouponsFallback > 0
+            ? Math.round(stationCouponsFallback * 1.28)
+            : 320 + idx * 110
+      const canjeados =
+        ptsForTm.length > 0
+          ? ptsForTm.reduce((acc, p) => acc + p.canjesActual, 0)
+          : stationCouponsFallback > 0
+            ? stationCouponsFallback
+            : Math.round(entregados * 0.74)
+      const safeEntregados = Math.max(canjeados, entregados)
+      const pct = safeEntregados > 0 ? Math.round((canjeados / safeEntregados) * 100) : 0
+      return {
+        tmLider: tmRow.tmLider,
+        codigosCanjeados: canjeados,
+        codigosEntregados: safeEntregados,
+        completacionPct: pct,
+      }
+    }),
+  )
+
+  const areasCuponesRegistroCount =
+    areasCuponesCanjeadosBase > 0
+      ? areasCuponesCanjeadosBase
+      : tmLiderCouponsRows.reduce((acc, r) => acc + r.codigosCanjeados, 0)
+  const areasCuponesMetaRef =
+    areasCuponesEntregadosBase > 0
+      ? areasCuponesEntregadosBase
+      : Math.max(1, tmLiderCouponsRows.reduce((acc, r) => acc + r.codigosEntregados, 0))
+  const areasCuponesRegistroPct =
+    areasCuponesMetaRef > 0
+      ? Math.min(100, Math.round((areasCuponesRegistroCount / areasCuponesMetaRef) * 100))
+      : 0
+
   const navPills: { id: PromoTab; label: string }[] = [
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'usuarios', label: 'Usuarios' },
     { id: 'codigos', label: 'Códigos' },
+    { id: 'estaciones', label: 'Estaciones' },
+    { id: 'areas', label: 'Áreas' },
   ]
 
   const modalTitle =
@@ -753,7 +1158,11 @@ export function PromocionesSubmodule({
       ? 'Filtros · Dashboard Promociones'
       : subTab === 'usuarios'
         ? 'Filtros · Usuarios Promociones'
-        : 'Filtros · Códigos Promociones'
+        : subTab === 'codigos'
+          ? 'Filtros · Códigos Promociones'
+          : subTab === 'estaciones'
+            ? 'Filtros · Estaciones Promociones'
+            : 'Filtros · Áreas Promociones'
 
   return (
     <>
@@ -900,7 +1309,7 @@ export function PromocionesSubmodule({
                       downloadCsv(
                         `comparativo-promocional-${campana.id}.csv`,
                         ['Fecha', 'Usuarios 2026', 'Usuarios 2025', 'Canjes 2026', 'Canjes 2025'],
-                        dashPoints.map((p) => [
+                        monthDashPoints.map((p) => [
                           p.fecha,
                           p.usuariosActual,
                           p.usuariosAnterior,
@@ -912,28 +1321,30 @@ export function PromocionesSubmodule({
                     }}
                   >
                     <LuDownload size={13} />
-                    Descargar archivo de Excel
+                    Exportar
                   </Button>
                 </Flex>
 
-                <SimpleGrid columns={{ base: 1, lg: 2 }} gap="16px">
+                <Stack gap="16px">
                   <DualYoYBarCard
                     title="Usuarios diarios vs. año anterior"
-                    items={dashPoints.map((p) => ({
+                    items={monthDashPoints.map((p) => ({
                       label: p.label,
+                      fullDateLabel: p.fullDateLabel,
                       current: p.usuariosActual,
                       previous: p.usuariosAnterior,
                     }))}
                   />
                   <DualYoYBarCard
                     title="Canjes diarios vs. año anterior"
-                    items={dashPoints.map((p) => ({
+                    items={monthDashPoints.map((p) => ({
                       label: p.label,
+                      fullDateLabel: p.fullDateLabel,
                       current: p.canjesActual,
                       previous: p.canjesAnterior,
                     }))}
                   />
-                </SimpleGrid>
+                </Stack>
               </Box>
             </Stack>
           )}
@@ -987,7 +1398,7 @@ export function PromocionesSubmodule({
                     }}
                   >
                     <LuDownload size={13} />
-                    Exportar excel
+                    Exportar
                   </Button>
                 </Flex>
 
@@ -1038,14 +1449,15 @@ export function PromocionesSubmodule({
                           (col, i, arr) => (
                             <Table.ColumnHeader
                               key={col}
-                              h="40px"
+                              h="44px"
+                              py="0"
                               px="14px"
                               bg="#F4F4F5"
                               borderBottom="none"
                               borderLeftRadius={i === 0 ? '8px' : undefined}
                               borderRightRadius={i === arr.length - 1 ? '8px' : undefined}
                               fontSize="12px"
-                              fontWeight="600"
+                              fontWeight="500"
                               color={UI_TOKENS.headingColor}
                             >
                               {col}
@@ -1059,29 +1471,34 @@ export function PromocionesSubmodule({
                         const ratio = r.conCanje > 0 ? (r.canjes / r.conCanje).toFixed(1) : '0.0'
                         const act = r.registros > 0 ? Math.round((r.conCanje / r.registros) * 100) : 0
                         return (
-                          <Table.Row key={r.id} h="42px" _hover={{ bg: UI_TOKENS.subCardBg }}>
-                            <Table.Cell px="14px" borderBottom="none" fontSize="13px" fontWeight="500">
+                          <Table.Row key={r.id} h="44px" bg="transparent" _hover={{ bg: UI_TOKENS.subCardBg }}>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" fontWeight="500" color={UI_TOKENS.textPrimary}>
                               {r.canal}
                             </Table.Cell>
-                            <Table.Cell px="14px" borderBottom="none" fontSize="13px">
-                              {r.registros.toLocaleString('en-US')}
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {r.registros.toLocaleString('es-CO')}
                             </Table.Cell>
-                            <Table.Cell px="14px" borderBottom="none" fontSize="13px">
-                              {r.conCanje.toLocaleString('en-US')}
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {r.conCanje.toLocaleString('es-CO')}
                             </Table.Cell>
-                            <Table.Cell px="14px" borderBottom="none" fontSize="13px">
-                              {r.canjes.toLocaleString('en-US')}
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {r.canjes.toLocaleString('es-CO')}
                             </Table.Cell>
-                            <Table.Cell px="14px" borderBottom="none" fontSize="13px">
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary} style={{ fontVariantNumeric: 'tabular-nums' }}>
                               {ratio}
                             </Table.Cell>
-                            <Table.Cell px="14px" borderBottom="none" fontSize="13px">
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px">
                               <Badge
                                 borderRadius="4px"
                                 px="8px"
+                                h="20px"
+                                display="inline-flex"
+                                alignItems="center"
                                 bg={UI_TOKENS.successBg}
                                 color={UI_TOKENS.successText}
                                 fontSize="11px"
+                                fontWeight="500"
+                                textTransform="none"
                               >
                                 {act}%
                               </Badge>
@@ -1173,7 +1590,7 @@ export function PromocionesSubmodule({
                     }}
                   >
                     <LuDownload size={13} />
-                    Exportar a Excel (CSV)
+                    Exportar
                   </Button>
                 </Flex>
 
@@ -1185,14 +1602,15 @@ export function PromocionesSubmodule({
                           (col, i, arr) => (
                             <Table.ColumnHeader
                               key={col}
-                              h="40px"
+                              h="44px"
+                              py="0"
                               px="14px"
                               bg="#F4F4F5"
                               borderBottom="none"
                               borderLeftRadius={i === 0 ? '8px' : undefined}
                               borderRightRadius={i === arr.length - 1 ? '8px' : undefined}
                               fontSize="12px"
-                              fontWeight="600"
+                              fontWeight="500"
                               color={UI_TOKENS.headingColor}
                             >
                               {col}
@@ -1203,24 +1621,24 @@ export function PromocionesSubmodule({
                     </Table.Header>
                     <Table.Body>
                       {filteredTopUsers.map((u, idx) => (
-                        <Table.Row key={u.id} h="42px" _hover={{ bg: UI_TOKENS.subCardBg }}>
-                          <Table.Cell px="14px" borderBottom="none" fontSize="13px" fontWeight="700">
+                        <Table.Row key={u.id} h="44px" bg="transparent" _hover={{ bg: UI_TOKENS.subCardBg }}>
+                          <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" fontWeight="600" color={UI_TOKENS.headingColor} style={{ fontVariantNumeric: 'tabular-nums' }}>
                             #{idx + 1}
                           </Table.Cell>
-                          <Table.Cell px="14px" borderBottom="none" fontSize="13px" fontWeight="500">
+                          <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" fontWeight="500" color={UI_TOKENS.textPrimary}>
                             {u.nombre}
                           </Table.Cell>
-                          <Table.Cell px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textMuted}>
+                          <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textMuted} style={{ fontVariantNumeric: 'tabular-nums' }}>
                             {u.documento}
                           </Table.Cell>
-                          <Table.Cell px="14px" borderBottom="none" fontSize="13px">
+                          <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
                             {u.edsAsociada}
                           </Table.Cell>
-                          <Table.Cell px="14px" borderBottom="none" fontSize="13px">
+                          <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
                             {u.tm}
                           </Table.Cell>
-                          <Table.Cell px="14px" borderBottom="none" fontSize="13px" fontWeight="700">
-                            {u.codigos}
+                          <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" fontWeight="600" color={UI_TOKENS.headingColor} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {u.codigos.toLocaleString('es-CO')}
                           </Table.Cell>
                         </Table.Row>
                       ))}
@@ -1230,6 +1648,402 @@ export function PromocionesSubmodule({
               </Box>
             </Stack>
           )}
+          {/* 4. ESTACIONES PROMOCIONES */}
+          {subTab === 'estaciones' && (
+            <Stack gap="18px">
+              <SimpleGrid columns={{ base: 1, md: 2 }} gap="18px">
+                <KpiCardWithPctIndicator
+                  highlighted
+                  label="Estaciones con canjes"
+                  value={stationsWithCanjeCount.toLocaleString('es-CO')}
+                  percent={stationsWithCanjePct}
+                />
+                <KpiCardWithPctIndicator
+                  flat
+                  label="Cupones registrados"
+                  value={totalCuponesEstaciones.toLocaleString('es-CO')}
+                  percent={cuponesEstacionesPct}
+                />
+              </SimpleGrid>
+
+              <Box {...INNER_CARD_BOX}>
+                <Flex justify="space-between" align="center" mb="14px" gap={3} flexWrap="wrap">
+                  <Text fontSize="14px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                    Lista de estaciones ({filteredStationRows.length})
+                  </Text>
+                  <Button
+                    size="xs"
+                    h="32px"
+                    px="14px"
+                    borderRadius="full"
+                    variant="plain"
+                    bg={UI_TOKENS.mutedBg}
+                    color={UI_TOKENS.textPrimary}
+                    fontSize="12px"
+                    fontWeight="500"
+                    gap="6px"
+                    _hover={{ bg: '#E4E4E7' }}
+                    onClick={() => {
+                      downloadCsv(
+                        `estaciones-promocional-${campana.id}.csv`,
+                        ['PBL', 'Nombre', 'Ciudad', 'Área', 'TM', 'TM Líder', 'Razón Social', 'Cupones'],
+                        filteredStationRows.map((r) => [
+                          r.pbl,
+                          r.nombre,
+                          r.ciudad,
+                          r.area,
+                          r.tm,
+                          r.tmLider,
+                          r.razonSocial,
+                          r.cuponesRegistrados,
+                        ]),
+                      )
+                      toaster.create({ title: 'Lista de estaciones exportada', type: 'success' })
+                    }}
+                  >
+                    <LuDownload size={13} />
+                    Exportar
+                  </Button>
+                </Flex>
+
+                {filteredStationRows.length === 0 ? (
+                  <Text py={8} textAlign="center" fontSize="13px" color={UI_TOKENS.textMuted}>
+                    No hay estaciones que coincidan con los filtros seleccionados.
+                  </Text>
+                ) : (
+                  <Table.ScrollArea>
+                    <Table.Root size="sm">
+                      <Table.Header>
+                        <Table.Row bg="transparent">
+                          {['PBL', 'Nombre', 'Ciudad', 'Área', 'TM', 'TM Líder', 'Razón Social'].map(
+                            (col, i, arr) => (
+                              <Table.ColumnHeader
+                                key={col}
+                                h="44px"
+                                py="0"
+                                px="14px"
+                                bg="#F4F4F5"
+                                borderBottom="none"
+                                borderLeftRadius={i === 0 ? '8px' : undefined}
+                                borderRightRadius={i === arr.length - 1 ? '8px' : undefined}
+                                fontSize="12px"
+                                fontWeight="500"
+                                color={UI_TOKENS.headingColor}
+                              >
+                                {col}
+                              </Table.ColumnHeader>
+                            ),
+                          )}
+                        </Table.Row>
+                      </Table.Header>
+                      <Table.Body>
+                        {filteredStationRows.map((row) => (
+                          <Table.Row key={row.id} h="44px" bg="transparent" _hover={{ bg: UI_TOKENS.subCardBg }}>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" fontWeight="500" color={UI_TOKENS.headingColor}>
+                              {row.pbl}
+                            </Table.Cell>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" fontWeight="500" color={UI_TOKENS.textPrimary}>
+                              {row.nombre}
+                            </Table.Cell>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                              {row.ciudad}
+                            </Table.Cell>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                              {row.area}
+                            </Table.Cell>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                              {row.tm}
+                            </Table.Cell>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                              {row.tmLider}
+                            </Table.Cell>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" color={UI_TOKENS.textPrimary}>
+                              {row.razonSocial}
+                            </Table.Cell>
+                          </Table.Row>
+                        ))}
+                      </Table.Body>
+                    </Table.Root>
+                  </Table.ScrollArea>
+                )}
+              </Box>
+            </Stack>
+          )}
+
+          {/* 5. ÁREAS PROMOCIONES */}
+          {subTab === 'areas' && (
+            <Stack gap="18px">
+              <SimpleGrid columns={{ base: 1, md: 2 }} gap="18px">
+                <KpiCardWithPctIndicator
+                  highlighted
+                  label="EDS inscritas"
+                  value={areasEdsInscritasCount.toLocaleString('es-CO')}
+                  percent={areasEdsInscritasPct}
+                />
+                <KpiCardWithPctIndicator
+                  flat
+                  label="Cupones de registro"
+                  value={areasCuponesRegistroCount.toLocaleString('es-CO')}
+                  percent={areasCuponesRegistroPct}
+                />
+              </SimpleGrid>
+
+              <SimpleGrid columns={{ base: 1, lg: 2 }} gap="18px" alignItems="start">
+              {/* Lista 1: TM Líder y EDS con fila final de suma */}
+              <Box {...INNER_CARD_BOX} minW={0}>
+                <Flex justify="space-between" align="center" mb="14px" gap={3} flexWrap="wrap">
+                  <Text fontSize="14px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                    Lista de TM Líder
+                  </Text>
+                  <Button
+                    size="xs"
+                    h="32px"
+                    px="14px"
+                    borderRadius="full"
+                    variant="plain"
+                    bg={UI_TOKENS.mutedBg}
+                    color={UI_TOKENS.textPrimary}
+                    fontSize="12px"
+                    fontWeight="500"
+                    gap="6px"
+                    _hover={{ bg: '#E4E4E7' }}
+                    onClick={() => {
+                      downloadCsv(
+                        `areas-tm-lider-eds-${campana.id}.csv`,
+                        ['TM Líder', 'EDS'],
+                        [
+                          ...tmLiderEdsRows.map((r) => [r.tmLider, r.edsCount]),
+                          [`Total (${totalTmLiderCount} TM Líder)`, totalEdsInTmList],
+                        ],
+                      )
+                      toaster.create({ title: 'Lista de TM Líder exportada', type: 'success' })
+                    }}
+                  >
+                    <LuDownload size={13} />
+                    Exportar
+                  </Button>
+                </Flex>
+
+                {tmLiderEdsRows.length === 0 ? (
+                  <Text py={8} textAlign="center" fontSize="13px" color={UI_TOKENS.textMuted}>
+                    No hay registros de TM Líder para los filtros seleccionados.
+                  </Text>
+                ) : (
+                  <Table.ScrollArea>
+                    <Table.Root size="sm">
+                      <Table.Header>
+                        <Table.Row bg="transparent">
+                          <Table.ColumnHeader
+                            h="44px"
+                            py="0"
+                            px="14px"
+                            bg="#F4F4F5"
+                            borderBottom="none"
+                            borderLeftRadius="8px"
+                            fontSize="12px"
+                            fontWeight="500"
+                            color={UI_TOKENS.headingColor}
+                          >
+                            TM Líder
+                          </Table.ColumnHeader>
+                          <Table.ColumnHeader
+                            h="44px"
+                            py="0"
+                            px="14px"
+                            bg="#F4F4F5"
+                            borderBottom="none"
+                            borderRightRadius="8px"
+                            fontSize="12px"
+                            fontWeight="500"
+                            color={UI_TOKENS.headingColor}
+                            textAlign="right"
+                          >
+                            EDS
+                          </Table.ColumnHeader>
+                        </Table.Row>
+                      </Table.Header>
+                      <Table.Body>
+                        {tmLiderEdsRows.map((row) => (
+                          <Table.Row key={row.tmLider} h="44px" bg="transparent" _hover={{ bg: UI_TOKENS.subCardBg }}>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" fontWeight="500" color={UI_TOKENS.textPrimary}>
+                              {row.tmLider}
+                            </Table.Cell>
+                            <Table.Cell
+                              py="8px"
+                              px="14px"
+                              borderBottom="none"
+                              fontSize="13px"
+                              fontWeight="500"
+                              color={UI_TOKENS.textPrimary}
+                              textAlign="right"
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {row.edsCount.toLocaleString('es-CO')}
+                            </Table.Cell>
+                          </Table.Row>
+                        ))}
+                        <Table.Row h="44px" bg="transparent">
+                          <Table.Cell
+                            py="8px"
+                            px="14px"
+                            bg="#F4F4F5"
+                            borderBottom="none"
+                            borderLeftRadius="8px"
+                            fontSize="13px"
+                            fontWeight="600"
+                            color={UI_TOKENS.headingColor}
+                          >
+                            Total ({totalTmLiderCount.toLocaleString('es-CO')} TM Líder)
+                          </Table.Cell>
+                          <Table.Cell
+                            py="8px"
+                            px="14px"
+                            bg="#F4F4F5"
+                            borderBottom="none"
+                            borderRightRadius="8px"
+                            fontSize="13px"
+                            fontWeight="700"
+                            color={UI_TOKENS.headingColor}
+                            textAlign="right"
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {totalEdsInTmList.toLocaleString('es-CO')}
+                          </Table.Cell>
+                        </Table.Row>
+                      </Table.Body>
+                    </Table.Root>
+                  </Table.ScrollArea>
+                )}
+              </Box>
+
+              {/* Lista 2: Cupones por TM Líder ordenada de mayor a menor según Códigos canjeados */}
+              <Box {...INNER_CARD_BOX} minW={0}>
+                <Flex justify="space-between" align="center" mb="14px" gap={3} flexWrap="wrap">
+                  <Text fontSize="14px" fontWeight="700" color={UI_TOKENS.headingColor}>
+                    Cupones por TM Líder
+                  </Text>
+                  <Button
+                    size="xs"
+                    h="32px"
+                    px="14px"
+                    borderRadius="full"
+                    variant="plain"
+                    bg={UI_TOKENS.mutedBg}
+                    color={UI_TOKENS.textPrimary}
+                    fontSize="12px"
+                    fontWeight="500"
+                    gap="6px"
+                    _hover={{ bg: '#E4E4E7' }}
+                    onClick={() => {
+                      downloadCsv(
+                        `areas-cupones-tm-lider-${campana.id}.csv`,
+                        ['TM Líder', 'Códigos canjeados', 'Códigos entregados', 'Porcentaje de completación'],
+                        tmLiderCouponsRows.map((r) => [
+                          r.tmLider,
+                          r.codigosCanjeados,
+                          r.codigosEntregados,
+                          `${r.completacionPct}%`,
+                        ]),
+                      )
+                      toaster.create({ title: 'Cupones por TM Líder exportados', type: 'success' })
+                    }}
+                  >
+                    <LuDownload size={13} />
+                    Exportar
+                  </Button>
+                </Flex>
+
+                {tmLiderCouponsRows.length === 0 ? (
+                  <Text py={8} textAlign="center" fontSize="13px" color={UI_TOKENS.textMuted}>
+                    No hay cupones registrados para los filtros seleccionados.
+                  </Text>
+                ) : (
+                  <Table.ScrollArea>
+                    <Table.Root size="sm">
+                      <Table.Header>
+                        <Table.Row bg="transparent">
+                          {[
+                            { label: 'TM Líder', align: 'left' as const },
+                            { label: 'Códigos canjeados ↓', align: 'right' as const },
+                            { label: 'Códigos entregados', align: 'right' as const },
+                            { label: 'Porcentaje de completación', align: 'right' as const },
+                          ].map((col, i, arr) => (
+                            <Table.ColumnHeader
+                              key={col.label}
+                              h="44px"
+                              py="0"
+                              px="14px"
+                              bg="#F4F4F5"
+                              borderBottom="none"
+                              borderLeftRadius={i === 0 ? '8px' : undefined}
+                              borderRightRadius={i === arr.length - 1 ? '8px' : undefined}
+                              fontSize="12px"
+                              fontWeight="500"
+                              color={UI_TOKENS.headingColor}
+                              textAlign={col.align}
+                            >
+                              {col.label}
+                            </Table.ColumnHeader>
+                          ))}
+                        </Table.Row>
+                      </Table.Header>
+                      <Table.Body>
+                        {tmLiderCouponsRows.map((row) => (
+                          <Table.Row key={row.tmLider} h="44px" bg="transparent" _hover={{ bg: UI_TOKENS.subCardBg }}>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" fontSize="13px" fontWeight="500" color={UI_TOKENS.textPrimary}>
+                              {row.tmLider}
+                            </Table.Cell>
+                            <Table.Cell
+                              py="8px"
+                              px="14px"
+                              borderBottom="none"
+                              fontSize="13px"
+                              fontWeight="600"
+                              color={UI_TOKENS.headingColor}
+                              textAlign="right"
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {row.codigosCanjeados.toLocaleString('es-CO')}
+                            </Table.Cell>
+                            <Table.Cell
+                              py="8px"
+                              px="14px"
+                              borderBottom="none"
+                              fontSize="13px"
+                              color={UI_TOKENS.textPrimary}
+                              textAlign="right"
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {row.codigosEntregados.toLocaleString('es-CO')}
+                            </Table.Cell>
+                            <Table.Cell py="8px" px="14px" borderBottom="none" textAlign="right">
+                              <Badge
+                                borderRadius="4px"
+                                px="8px"
+                                h="20px"
+                                display="inline-flex"
+                                alignItems="center"
+                                bg={UI_TOKENS.brandOrangeSoft}
+                                color={UI_TOKENS.brandOrange}
+                                fontSize="11px"
+                                fontWeight="600"
+                                textTransform="none"
+                                style={{ fontVariantNumeric: 'tabular-nums' }}
+                              >
+                                {row.completacionPct}%
+                              </Badge>
+                            </Table.Cell>
+                          </Table.Row>
+                        ))}
+                      </Table.Body>
+                    </Table.Root>
+                  </Table.ScrollArea>
+                )}
+              </Box>
+              </SimpleGrid>
+            </Stack>
+          )}
+
         </Stack>
       </Box>
 
@@ -1433,6 +2247,159 @@ export function PromocionesSubmodule({
                       operadoresStore={operadoresStore}
                       campanaNombre={campana.nombre}
                     />
+                  )}
+
+                  {subTab === 'areas' && (
+                    <OrgFilterFieldsGrid
+                      draft={areaDraft}
+                      onChange={setAreaDraft}
+                      operadoresStore={operadoresStore}
+                      campanaNombre={campana.nombre}
+                    />
+                  )}
+
+                  {subTab === 'estaciones' && (
+                  <SimpleGrid columns={{ base: 1, sm: 2 }} gap="12px">
+                    <Box>
+                      <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
+                        PBL
+                      </Text>
+                      <Input
+                        {...MODAL_INPUT_PROPS}
+                        placeholder="Ej. PBL 10201 o nombre"
+                        value={stationDraft.pbl}
+                        onChange={(e) => setStationDraft({ ...stationDraft, pbl: e.target.value })}
+                      />
+                    </Box>
+                    <Box>
+                      <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
+                        Grupo
+                      </Text>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field
+                          {...MODAL_SELECT_PROPS}
+                          value={stationDraft.grupo}
+                          onChange={(e) => setStationDraft({ ...stationDraft, grupo: e.target.value })}
+                        >
+                          <option value="">Todos los grupos</option>
+                          {GRUPOS_ESTACIONES_CATALOG.map((g) => (
+                            <option key={g} value={g}>{g}</option>
+                          ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                    </Box>
+                    <Box>
+                      <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
+                        Razón Social
+                      </Text>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field
+                          {...MODAL_SELECT_PROPS}
+                          value={stationDraft.razonSocialId}
+                          onChange={(e) => setStationDraft({ ...stationDraft, razonSocialId: e.target.value })}
+                        >
+                          <option value="">Todas las razones sociales</option>
+                          {operadoresStore.razonesSociales
+                            .filter((r) => r.estado !== 'eliminado')
+                            .map((r) => (
+                              <option key={r.id} value={r.id}>{r.nombre}</option>
+                            ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                    </Box>
+                    <Box>
+                      <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
+                        TM Líder
+                      </Text>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field
+                          {...MODAL_SELECT_PROPS}
+                          value={stationDraft.tmLider}
+                          onChange={(e) => setStationDraft({ ...stationDraft, tmLider: e.target.value })}
+                        >
+                          <option value="">Todos los TM Líder</option>
+                          {Array.from(new Set(allStationRows.map((r) => r.tmLider))).map((t) => (
+                            <option key={t} value={t}>{t}</option>
+                          ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                    </Box>
+                    <Box>
+                      <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
+                        Área
+                      </Text>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field
+                          {...MODAL_SELECT_PROPS}
+                          value={stationDraft.area}
+                          onChange={(e) => setStationDraft({ ...stationDraft, area: e.target.value })}
+                        >
+                          <option value="">Todas las áreas</option>
+                          {Array.from(new Set(allStationRows.map((r) => r.area))).map((a) => (
+                            <option key={a} value={a}>{a}</option>
+                          ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                    </Box>
+                    <Box>
+                      <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
+                        Campaña
+                      </Text>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field
+                          {...MODAL_SELECT_PROPS}
+                          value={stationDraft.campana}
+                          onChange={(e) => setStationDraft({ ...stationDraft, campana: e.target.value })}
+                        >
+                          <option value="">Todas las campañas</option>
+                          {Array.from(new Set(allStationRows.map((r) => r.campana))).map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                    </Box>
+                    <Box>
+                      <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
+                        Origen
+                      </Text>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field
+                          {...MODAL_SELECT_PROPS}
+                          value={stationDraft.origen}
+                          onChange={(e) => setStationDraft({ ...stationDraft, origen: e.target.value })}
+                        >
+                          <option value="">Todos los orígenes</option>
+                          {ORIGENES_PROMO_CATALOG.map((o) => (
+                            <option key={o} value={o}>{o}</option>
+                          ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                    </Box>
+                    <Box>
+                      <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
+                        Medio
+                      </Text>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field
+                          {...MODAL_SELECT_PROPS}
+                          value={stationDraft.medio}
+                          onChange={(e) => setStationDraft({ ...stationDraft, medio: e.target.value })}
+                        >
+                          <option value="">Todos los medios</option>
+                          {MEDIOS_PROMO_CATALOG.map((m) => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                    </Box>
+                  </SimpleGrid>
                   )}
                 </Box>
               </Dialog.Body>

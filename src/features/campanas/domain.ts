@@ -1,3 +1,11 @@
+import cuadernosBanner from '../../assets/cuadernos-calendarios-banner.jpg'
+import cuadernosFull from '../../assets/cuadernos-calendarios-full.jpg'
+import prodCuaderno1 from '../../assets/prod-cuaderno-1.jpg'
+import prodCuaderno2 from '../../assets/prod-cuaderno-2.jpg'
+import prodMesa1 from '../../assets/prod-mesa-1.jpg'
+import prodMesa2 from '../../assets/prod-mesa-2.jpg'
+import prodPared1 from '../../assets/prod-pared-1.jpg'
+import prodPared2 from '../../assets/prod-pared-2.jpg'
 import { normalizeSearchToken } from '../operadores/domain'
 
 export type SubmoduloId = 'promociones' | 'tienda' | 'suscripciones'
@@ -87,6 +95,14 @@ export interface StoreProduct {
   imagenUrl?: string
   imagenes?: ProductImage[]
   imagenDestacadaId?: string
+  caracteristicas?: string[]
+  variantGroupId?: string
+  variantLabel?: 'Personalizado' | 'Sin personalizar'
+  bannerHotspot?: {
+    left: string
+    top: string
+    label: string
+  }
 }
 
 export interface StoreShippingOption {
@@ -156,6 +172,46 @@ export interface StoreOrder {
 
 export type SubscriptionEmbedMode = 'widget' | 'url' | 'html'
 
+export type LandingBuildMode = 'visual' | 'native'
+export type LandingSectionType = 'hero' | 'kpis' | 'benefits' | 'steps' | 'cta' | 'custom'
+export type LandingElementType = 'heading' | 'text' | 'image' | 'box' | 'button'
+
+export interface LandingCanvasElement {
+  id: string
+  type: LandingElementType
+  content: string
+  imageUrl?: string
+  bgColor?: string
+  textColor?: string
+  fontSize?: number
+  fontWeight?: '400' | '600' | '700' | '800'
+  textAlign?: 'left' | 'center' | 'right'
+  borderRadius?: number
+  padding?: number
+  height?: number
+  borderColor?: string
+}
+
+export interface LandingSectionBlock {
+  id: string
+  type: LandingSectionType
+  title: string
+  subtitle: string
+  accent: string
+  bgColor?: string
+  visible: boolean
+  elements?: LandingCanvasElement[]
+}
+
+export interface LandingBuilderConfig {
+  mode: LandingBuildMode
+  status: 'borrador' | 'publicada'
+  sections: LandingSectionBlock[]
+  nativeFileName?: string
+  nativeHtml?: string
+  updatedAt: string
+}
+
 export interface SubscriptionLandingConfig {
   titulo: string
   subtitulo: string
@@ -209,6 +265,7 @@ export interface CampanaEntity {
   ordenes: StoreOrder[]
   suscripcionLanding?: SubscriptionLandingConfig
   suscripcionesRegistros?: SubscriptionEnrollmentRecord[]
+  landingBuilder?: LandingBuilderConfig
 }
 
 export const GRUPOS_ESTACIONES_CATALOG = ['Urbano', 'Corredor Vial', 'Flotas Pesadas']
@@ -665,35 +722,173 @@ const BASE_PRODUCTS: StoreProduct[] = [
   {
     id: 'prod-1',
     sku: 'PRX-SAB-01',
-    nombre: 'Caja Cuadernos Sabores de Colombia 2026 (x24)',
-    descripcion: 'Caja institucional con 24 cuadernos argollados edición ilustrada para EDS Primax.',
+    nombre: 'Caja Cuadernos Sabores de Carretera 2027 · Sin personalizar (x24)',
+    descripcion:
+      'Edición institucional estándar argollada Sabores de Carretera con fotografía colombiana lista para entrega inmediata.',
     precio: 180000,
     stock: 85,
     estado: 'activo',
     destacado: true,
     acentoColor: '#FF6900',
+    imagenUrl: prodCuaderno1,
+    imagenDestacadaId: 'img-cuad-1',
+    imagenes: [
+      { id: 'img-cuad-1', url: prodCuaderno1, nombre: 'Portada Cuaderno Sabores de Carretera' },
+      { id: 'img-cuad-2', url: prodCuaderno2, nombre: 'Detalle argollado y portada' },
+      { id: 'img-cuad-3', url: cuadernosFull, nombre: 'Colección Sabores de Carretera 2027' },
+    ],
+    caracteristicas: [
+      'Modalidad: Edición institucional sin personalizar',
+      'Presentación: Caja institucional por 24 unidades',
+      'Encuadernación argollada metálica doble O de alta resistencia',
+      'Tapa dura plastificada mate con reserva UV Sabores de Carretera',
+      '100 hojas interiores cuadriculadas y rayadas en papel bond de 75 g',
+    ],
+    variantGroupId: 'grp-cuaderno',
+    variantLabel: 'Sin personalizar',
+    bannerHotspot: { left: '19%', top: '61.5%', label: 'Cuaderno' },
+  },
+  {
+    id: 'prod-1-pers',
+    sku: 'PRX-SAB-01P',
+    nombre: 'Caja Cuadernos Sabores de Carretera 2027 · Personalizado (x24)',
+    descripcion:
+      'Edición personalizada con el nombre, dirección y datos de contacto de tu Estación de Servicio impresos en portada y guarda interior.',
+    precio: 216000,
+    stock: 60,
+    estado: 'activo',
+    destacado: false,
+    acentoColor: '#FF6900',
+    imagenUrl: prodCuaderno1,
+    imagenDestacadaId: 'img-cuadp-1',
+    imagenes: [
+      { id: 'img-cuadp-1', url: prodCuaderno1, nombre: 'Portada Cuaderno Personalizado EDS' },
+      { id: 'img-cuadp-2', url: prodCuaderno2, nombre: 'Área de marcación personalizada' },
+      { id: 'img-cuadp-3', url: cuadernosFull, nombre: 'Colección Sabores de Carretera 2027' },
+    ],
+    caracteristicas: [
+      'Modalidad: Personalizado con nombre, logo/razón social y datos de la EDS',
+      'Presentación: Caja institucional por 24 unidades',
+      'Encuadernación argollada metálica doble O de alta resistencia',
+      'Guarda interior impresa a medida para clientes corporativos y flotas',
+      '100 hojas interiores cuadriculadas y rayadas en papel bond de 75 g',
+    ],
+    variantGroupId: 'grp-cuaderno',
+    variantLabel: 'Personalizado',
   },
   {
     id: 'prod-2',
     sku: 'PRX-SAB-02',
-    nombre: 'Caja Calendarios de Escritorio 2026 (x50)',
-    descripcion: 'Paquete corporativo de 50 calendarios Sabores de Colombia con caballete rígido.',
+    nombre: 'Caja Calendarios de Mesa Sabores de Carretera 2027 · Sin personalizar (x50)',
+    descripcion:
+      'Calendario ejecutivo de escritorio edición institucional estándar con base triangular rígida naranja Primax y 12 láminas ilustradas.',
     precio: 145000,
     stock: 62,
     estado: 'activo',
-    destacado: true,
+    destacado: false,
     acentoColor: '#1E22AA',
+    imagenUrl: prodMesa1,
+    imagenDestacadaId: 'img-mesa-1',
+    imagenes: [
+      { id: 'img-mesa-1', url: prodMesa1, nombre: 'Vista frontal calendario de mesa' },
+      { id: 'img-mesa-2', url: prodMesa2, nombre: 'Detalle lámina y argollado superior' },
+      { id: 'img-mesa-3', url: cuadernosFull, nombre: 'Colección Sabores de Carretera 2027' },
+    ],
+    caracteristicas: [
+      'Modalidad: Edición institucional sin personalizar',
+      'Presentación: Caja corporativa por 50 unidades',
+      'Base caballete plegable en cartón rígido forrado color naranja Primax',
+      'Argollado superior continuo para giro completo de 360°',
+      '12 meses con festivos de Colombia, número de semana y notas rápidas',
+    ],
+    variantGroupId: 'grp-mesa',
+    variantLabel: 'Sin personalizar',
+    bannerHotspot: { left: '47%', top: '60.5%', label: 'Calendario de mesa' },
+  },
+  {
+    id: 'prod-2-pers',
+    sku: 'PRX-SAB-02P',
+    nombre: 'Caja Calendarios de Mesa Sabores de Carretera 2027 · Personalizado (x50)',
+    descripcion:
+      'Calendario de escritorio con impresión personalizada del nombre de la EDS, teléfono y ubicación visible de forma permanente en la base del caballete.',
+    precio: 178000,
+    stock: 48,
+    estado: 'activo',
+    destacado: false,
+    acentoColor: '#1E22AA',
+    imagenUrl: prodMesa1,
+    imagenDestacadaId: 'img-mesap-1',
+    imagenes: [
+      { id: 'img-mesap-1', url: prodMesa1, nombre: 'Calendario de mesa personalizado EDS' },
+      { id: 'img-mesap-2', url: prodMesa2, nombre: 'Detalle franja personalizada en caballete' },
+      { id: 'img-mesap-3', url: cuadernosFull, nombre: 'Colección Sabores de Carretera 2027' },
+    ],
+    caracteristicas: [
+      'Modalidad: Personalizado en base del caballete con datos de la EDS',
+      'Presentación: Caja corporativa por 50 unidades',
+      'Visibilidad permanente de tu estación los 12 meses del año',
+      'Argollado superior continuo para giro completo de 360°',
+      'Impresión full color en propalcote de 240 g',
+    ],
+    variantGroupId: 'grp-mesa',
+    variantLabel: 'Personalizado',
   },
   {
     id: 'prod-3',
-    sku: 'PRX-GPRIX-03',
-    nombre: 'Kit Merchandising Escudería G-Prix (x12)',
-    descripcion: 'Gorras bordadas + termos térmicos de acero inoxidable edición limitada.',
+    sku: 'PRX-SAB-03',
+    nombre: 'Caja Calendarios de Pared Sabores de Carretera 2027 · Sin personalizar (x50)',
+    descripcion:
+      'Calendario mural edición institucional estándar de alta visibilidad para oficinas, islas y puntos de atención en EDS.',
     precio: 210000,
     stock: 34,
     estado: 'activo',
     destacado: false,
     acentoColor: '#16A34A',
+    imagenUrl: prodPared1,
+    imagenDestacadaId: 'img-pared-1',
+    imagenes: [
+      { id: 'img-pared-1', url: prodPared1, nombre: 'Formato mural calendario de pared' },
+      { id: 'img-pared-2', url: prodPared2, nombre: 'Detalle ilustración Sabores de Carretera' },
+      { id: 'img-pared-3', url: cuadernosFull, nombre: 'Colección Sabores de Carretera 2027' },
+    ],
+    caracteristicas: [
+      'Modalidad: Edición institucional sin personalizar',
+      'Presentación: Caja institucional por 50 unidades',
+      'Formato mural de gran lectura con perforación superior centrada',
+      'Papel propalcote brillante de 200 g con barniz protector',
+      'Grilla mensual amplia con festivos nacionales y fases lunares',
+    ],
+    variantGroupId: 'grp-pared',
+    variantLabel: 'Sin personalizar',
+    bannerHotspot: { left: '79.3%', top: '55.5%', label: 'Calendario de pared' },
+  },
+  {
+    id: 'prod-3-pers',
+    sku: 'PRX-SAB-03P',
+    nombre: 'Caja Calendarios de Pared Sabores de Carretera 2027 · Personalizado (x50)',
+    descripcion:
+      'Calendario mural personalizado con faldón inferior impreso con el nombre de la EDS, dirección, líneas de atención y servicios.',
+    precio: 248000,
+    stock: 28,
+    estado: 'activo',
+    destacado: false,
+    acentoColor: '#16A34A',
+    imagenUrl: prodPared1,
+    imagenDestacadaId: 'img-paredp-1',
+    imagenes: [
+      { id: 'img-paredp-1', url: prodPared1, nombre: 'Calendario de pared personalizado EDS' },
+      { id: 'img-paredp-2', url: prodPared2, nombre: 'Detalle faldón publicitario EDS' },
+      { id: 'img-paredp-3', url: cuadernosFull, nombre: 'Colección Sabores de Carretera 2027' },
+    ],
+    caracteristicas: [
+      'Modalidad: Personalizado con faldón publicitario exclusivo de la EDS',
+      'Presentación: Caja institucional por 50 unidades',
+      'Formato mural de gran lectura con perforación superior centrada',
+      'Papel propalcote brillante de 200 g con barniz protector',
+      'Ideal para fidelización de clientes corporativos, talleres y transportadores',
+    ],
+    variantGroupId: 'grp-pared',
+    variantLabel: 'Personalizado',
   },
   {
     id: 'prod-4',
@@ -1116,6 +1311,47 @@ export function resolveSubscriptionEmbedFrame(
 
 export const INITIAL_CAMPANAS: CampanaEntity[] = [
   {
+    id: 'camp-heroes',
+    tipo: 'programa',
+    nombre: 'Héroes del servicio 2026',
+    descripcion:
+      'Ecosistema nacional de aprendizaje, desarrollo y reconocimiento para las EDS de UNO Corp.',
+    fechaInicio: '2027-02-01',
+    fechaFin: '2027-11-30',
+    areaCobertura: 'Nacional (Todas las Zonas)',
+    estado: 'activo',
+    destacada: true,
+    submodulos: ['suscripciones'],
+    estacionesInscritasIds: ['eds-1', 'eds-5'],
+    metaCodigos: 1000,
+    edsConCanjesBase: 24,
+    edsActivasRatio: 90,
+    promoSeries: [],
+    storeSeries: [],
+    atribuciones: [],
+    topUsuarios: [],
+    productos: [],
+    envios: BASE_SHIPPING,
+    ordenes: [],
+    suscripcionLanding: {
+      titulo: 'Elige tu Plan de Entrenamiento',
+      subtitulo:
+        'Ecosistema nacional de aprendizaje, desarrollo y reconocimiento para las EDS de UNO Corp. Vigencia: 10 meses, del 01 de febrero al 30 de noviembre de 2027.',
+      beneficios: [
+        'Plataforma LMS IMPULSO + Overlap TV',
+        'Mediciones Mystery Shopper y acompañamiento Coach',
+        'Certificación Bronce, Plata, Oro o Diamante',
+      ],
+      embedMode: 'widget',
+      embedUrl: 'https://suscripciones.primax.com.co/embed/heroes-servicio-2026',
+      embedHtml: '',
+      embedHeight: 420,
+      ctaInscripcionLabel: 'Continuar a inscripción de estaciones',
+      requiereSuscripcionPrevia: false,
+    },
+    suscripcionesRegistros: BASE_SUBSCRIPTION_RECORDS.slice(0, 4),
+  },
+  {
     id: 'camp-0',
     tipo: 'campana',
     nombre: 'Gana con Primax 2026',
@@ -1124,7 +1360,7 @@ export const INITIAL_CAMPANAS: CampanaEntity[] = [
     fechaFin: '2027-01-30',
     areaCobertura: 'Nacional (Todas las Zonas)',
     estado: 'activo',
-    destacada: true,
+    destacada: false,
     submodulos: ['promociones', 'suscripciones'],
     estacionesInscritasIds: ['eds-1', 'eds-3', 'eds-4', 'eds-5', 'eds-7', 'eds-9', 'eds-10', 'eds-11'],
     metaCodigos: 4000,
@@ -1139,56 +1375,10 @@ export const INITIAL_CAMPANAS: CampanaEntity[] = [
     ordenes: [],
   },
   {
-    id: 'camp-1',
-    tipo: 'campana',
-    nombre: 'Cuadernos y calendarios 2026',
-    descripcion: 'Campaña promocional para las estaciones de servicio Primax en Colombia',
-    fechaInicio: '2026-12-01',
-    fechaFin: '2027-01-30',
-    areaCobertura: 'Nacional (Todas las Zonas)',
-    estado: 'activo',
-    destacada: false,
-    submodulos: ['tienda'],
-    estacionesInscritasIds: ['eds-1', 'eds-3', 'eds-5', 'eds-7', 'eds-10'],
-    metaCodigos: 6500,
-    edsConCanjesBase: 94,
-    edsActivasRatio: 88,
-    promoSeries: BASE_PROMO_SERIES,
-    storeSeries: BASE_STORE_SERIES,
-    atribuciones: BASE_ATTRIBUTIONS,
-    topUsuarios: BASE_TOP_USERS,
-    productos: BASE_PRODUCTS,
-    envios: BASE_SHIPPING,
-    ordenes: BASE_ORDERS,
-  },
-  {
-    id: 'camp-2',
-    tipo: 'campana',
-    nombre: 'Colección Ruta G-Prix 2026',
-    descripcion: 'Campaña promocional y tienda oficial para las estaciones de servicio Primax en Colombia',
-    fechaInicio: '2026-12-01',
-    fechaFin: '2027-02-15',
-    areaCobertura: 'Nacional (Todas las Zonas)',
-    estado: 'activo',
-    destacada: false,
-    submodulos: ['tienda', 'promociones'],
-    estacionesInscritasIds: ['eds-1', 'eds-5', 'eds-7'],
-    metaCodigos: 5000,
-    edsConCanjesBase: 74,
-    edsActivasRatio: 86,
-    promoSeries: BASE_PROMO_SERIES,
-    storeSeries: BASE_STORE_SERIES,
-    atribuciones: BASE_ATTRIBUTIONS,
-    topUsuarios: BASE_TOP_USERS.slice(0, 4),
-    productos: BASE_PRODUCTS,
-    envios: BASE_SHIPPING,
-    ordenes: BASE_ORDERS.slice(0, 5),
-  },
-  {
     id: 'prog-1',
     tipo: 'programa',
-    nombre: 'Puntos Colombia · Primax',
-    descripcion: 'Programa de fidelización y canje para las estaciones de servicio Primax en Colombia',
+    nombre: 'Puntos Colombia',
+    descripcion: 'Programa de Lealtad de mayor reconocimiento entre los colombianos, valorado por la facilidad de redimir puntos gracias a su Ecosistema.',
     fechaInicio: '2026-01-01',
     fechaFin: '2027-12-31',
     areaCobertura: 'Nacional (Todas las Zonas)',
@@ -1208,67 +1398,28 @@ export const INITIAL_CAMPANAS: CampanaEntity[] = [
     ordenes: BASE_ORDERS.slice(0, 4),
   },
   {
-    id: 'prog-2',
-    tipo: 'programa',
-    nombre: 'Tienda Club Listo! 2026',
-    descripcion: 'Catálogo exclusivo de conveniencia para las estaciones de servicio Primax en Colombia',
-    fechaInicio: '2026-03-15',
-    fechaFin: '2027-12-31',
-    areaCobertura: 'Ciudades Principales',
-    estado: 'activo',
-    destacada: false,
-    submodulos: ['tienda'],
-    estacionesInscritasIds: ['eds-3', 'eds-5', 'eds-7', 'eds-9', 'eds-11'],
-    metaCodigos: 3000,
-    edsConCanjesBase: 54,
-    edsActivasRatio: 84,
-    promoSeries: BASE_PROMO_SERIES.slice(0, 3),
-    storeSeries: BASE_STORE_SERIES,
-    atribuciones: BASE_ATTRIBUTIONS.slice(0, 2),
-    topUsuarios: BASE_TOP_USERS.slice(0, 2),
-    productos: BASE_PRODUCTS,
-    envios: BASE_SHIPPING,
-    ordenes: BASE_ORDERS,
-  },
-  {
-    id: 'prog-3',
-    tipo: 'programa',
-    nombre: 'Convocatoria Red Aliada G-Prix 2027',
-    descripcion: 'Suscripción nacional exclusiva para operadores y dealers: regístrate en la landing y postula tus estaciones.',
-    fechaInicio: '2026-12-10',
-    fechaFin: '2027-03-31',
+    id: 'camp-1',
+    tipo: 'campana',
+    nombre: 'Cuadernos y calendarios 2027',
+    descripcion: 'Campaña promocional para las estaciones de servicio Primax en Colombia',
+    fechaInicio: '2026-12-01',
+    fechaFin: '2027-01-30',
     areaCobertura: 'Nacional (Todas las Zonas)',
     estado: 'activo',
     destacada: false,
-    submodulos: ['suscripciones'],
-    estacionesInscritasIds: ['eds-1', 'eds-5'],
-    metaCodigos: 1000,
-    edsConCanjesBase: 24,
-    edsActivasRatio: 90,
-    promoSeries: [],
-    storeSeries: [],
-    atribuciones: [],
-    topUsuarios: [],
-    productos: [],
+    imagenDesktopUrl: cuadernosBanner,
+    submodulos: ['tienda'],
+    estacionesInscritasIds: ['eds-1', 'eds-3', 'eds-5', 'eds-7', 'eds-10'],
+    metaCodigos: 6500,
+    edsConCanjesBase: 94,
+    edsActivasRatio: 88,
+    promoSeries: BASE_PROMO_SERIES,
+    storeSeries: BASE_STORE_SERIES,
+    atribuciones: BASE_ATTRIBUTIONS,
+    topUsuarios: BASE_TOP_USERS,
+    productos: BASE_PRODUCTS,
     envios: BASE_SHIPPING,
-    ordenes: [],
-    suscripcionLanding: {
-      titulo: 'Convocatoria Oficial Red Aliada G-Prix 2027',
-      subtitulo:
-        'Registra tu Razón Social en nuestro formulario de suscripción embebido y selecciona las estaciones de servicio que participarán en el ciclo 2027.',
-      beneficios: [
-        'Señalización integral de islas y tótems G-Prix sin costo',
-        'Bonificación trimestral por cumplimiento de volumen',
-        'Firma electrónica inmediata para vincular tus EDS',
-      ],
-      embedMode: 'widget',
-      embedUrl: 'https://suscripciones.primax.com.co/embed/red-gprix-2027',
-      embedHtml: '',
-      embedHeight: 420,
-      ctaInscripcionLabel: 'Continuar a inscripción de estaciones',
-      requiereSuscripcionPrevia: false,
-    },
-    suscripcionesRegistros: BASE_SUBSCRIPTION_RECORDS.slice(0, 4),
+    ordenes: BASE_ORDERS,
   },
 ]
 
@@ -1312,6 +1463,77 @@ export function searchCampanas(list: CampanaEntity[], rawQuery: string): Campana
       normalizeSearchToken(c.descripcion).includes(q) ||
       normalizeSearchToken(c.areaCobertura).includes(q),
   )
+}
+
+export function getDefaultLandingSections(campanaNombre: string): LandingSectionBlock[] {
+  return [
+    {
+      id: 'sec-hero',
+      type: 'hero',
+      title: campanaNombre || 'Programa Oficial Primax',
+      subtitle: 'Conoce los beneficios exclusivos para tu Estación de Servicio e inscríbete en pocos pasos.',
+      accent: '#FF6900',
+      visible: true,
+    },
+    {
+      id: 'sec-kpis',
+      type: 'kpis',
+      title: '92% · 4.500 · 29%',
+      subtitle: 'Cobertura nacional | Marcas aliadas | Top of Mind',
+      accent: '#18181B',
+      visible: true,
+    },
+    {
+      id: 'sec-benefits',
+      type: 'benefits',
+      title: 'Beneficios para las estaciones',
+      subtitle: 'Atracción, Retención y Fidelización en cada visita de tus clientes.',
+      accent: '#FF6900',
+      visible: true,
+    },
+    {
+      id: 'sec-steps',
+      type: 'steps',
+      title: '¿Cómo participar?',
+      subtitle: '1. Revisa los beneficios · 2. Selecciona tus EDS · 3. Confirma tu inscripción.',
+      accent: '#5E00CC',
+      visible: true,
+    },
+    {
+      id: 'sec-cta',
+      type: 'cta',
+      title: '¿Listo para sumar tus estaciones?',
+      subtitle: 'Haz clic en continuar para seleccionar tus EDS y finalizar el registro.',
+      accent: '#FF6900',
+      visible: true,
+    },
+  ]
+}
+
+export function getLandingBuilderConfig(campana: CampanaEntity): LandingBuilderConfig {
+  if (campana.landingBuilder) return campana.landingBuilder
+  return {
+    mode: 'visual',
+    status: 'borrador',
+    sections: getDefaultLandingSections(campana.nombre),
+    updatedAt: new Date().toISOString().slice(0, 10),
+  }
+}
+
+export interface AreaTmEdsRow {
+  tmLider: string
+  edsCount: number
+}
+
+export interface AreaTmCouponsRow {
+  tmLider: string
+  codigosCanjeados: number
+  codigosEntregados: number
+  completacionPct: number
+}
+
+export function sortTmCouponsDesc(rows: AreaTmCouponsRow[]): AreaTmCouponsRow[] {
+  return [...rows].sort((a, b) => b.codigosCanjeados - a.codigosCanjeados)
 }
 
 export function runCampanasSelfChecks(): void {
@@ -1392,7 +1614,7 @@ export function runCampanasSelfChecks(): void {
     'getFeaturedProductImageUrl debe retornar la imagen seleccionada como destacada',
   )
 
-  const standaloneSub = INITIAL_CAMPANAS.find((c) => c.id === 'prog-3')
+  const standaloneSub = INITIAL_CAMPANAS.find((c) => c.id === 'camp-heroes')
   console.assert(
     Boolean(standaloneSub && standaloneSub.submodulos.length === 1 && standaloneSub.submodulos[0] === 'suscripciones'),
     'El módulo de suscripciones debe poder operar solo sin otros módulos',
@@ -1408,8 +1630,37 @@ export function runCampanasSelfChecks(): void {
     embedMode: 'html',
     embedHtml: '<div>Widget Embebido</div>',
   })
+  const sortedTm = sortTmCouponsDesc([
+    { tmLider: 'TM B', codigosCanjeados: 120, codigosEntregados: 200, completacionPct: 60 },
+    { tmLider: 'TM A', codigosCanjeados: 350, codigosEntregados: 400, completacionPct: 88 },
+    { tmLider: 'TM C', codigosCanjeados: 210, codigosEntregados: 300, completacionPct: 70 },
+  ])
+  console.assert(
+    sortedTm[0].tmLider === 'TM A' && sortedTm[1].tmLider === 'TM C' && sortedTm[2].tmLider === 'TM B',
+    'sortTmCouponsDesc debe ordenar de mayor a menor según códigos canjeados',
+  )
+
   console.assert(
     urlEmbed.kind === 'iframe-url' && htmlEmbed.kind === 'iframe-srcdoc',
     'resolveSubscriptionEmbedFrame debe resolver URLs externas y snippets HTML embebidos',
+  )
+
+  const campCuadernos = INITIAL_CAMPANAS.find((c) => c.id === 'camp-1')
+  const hotspotProds = campCuadernos?.productos.filter((p) => Boolean(p.bannerHotspot)) ?? []
+  console.assert(
+    hotspotProds.length === 3 &&
+      hotspotProds.every((p) => {
+        const siblings =
+          campCuadernos?.productos.filter(
+            ( item ) => item.estado === 'activo' && item.variantGroupId === p.variantGroupId,
+          ) ?? []
+        return (
+          (p.imagenes?.length ?? 0) >= 2 &&
+          (p.caracteristicas?.length ?? 0) >= 3 &&
+          siblings.length === 2 &&
+          siblings[0].precio !== siblings[1].precio
+        )
+      }),
+    'Cada hotspot del banner debe tener sus 2 variantes activas (Personalizado y Sin personalizar) con precios distintos',
   )
 }

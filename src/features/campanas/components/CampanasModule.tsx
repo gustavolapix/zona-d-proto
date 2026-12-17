@@ -18,7 +18,6 @@ import {
   Stack,
   Switch,
   Text,
-  Textarea,
 } from '@chakra-ui/react'
 import {
   LuArrowLeft,
@@ -58,15 +57,16 @@ import {
   runCampanasSelfChecks,
   type CampanaEntity,
   type CampanaTipo,
+  type LandingBuildMode,
   type SubmoduloId,
   type SubscriptionEmbedMode,
 } from '../domain'
 import { PromocionesSubmodule } from './PromocionesSubmodule'
+import { LandingBuilderView, LandingModeSelectorModal } from './LandingBuilderView'
 import { StationEnrollmentWizard } from './StationEnrollmentWizard'
 import {
   SubscriptionTenantLanding,
   SuscripcionesSubmodule,
-  type SuscripcionesAdminTab,
 } from './SuscripcionesSubmodule'
 import { TiendaSubmodule, type TiendaTab } from './TiendaSubmodule'
 
@@ -83,9 +83,9 @@ type ModuleView =
       id: string
       activeSub?: SubmoduloId
       initialTiendaTab?: TiendaTab
-      initialSuscripcionesTab?: SuscripcionesAdminTab
     }
   | { kind: 'subscription-landing'; id: string; returnTo: 'dashboard' | 'manager' }
+  | { kind: 'landing-builder'; id: string; mode: LandingBuildMode }
   | { kind: 'enroll-wizard'; id: string; returnTo: 'dashboard' | 'manager' | 'subscription-landing' }
 
 const SUBMODULE_META: Record<
@@ -676,6 +676,7 @@ export function CampanasModule({
 
   const [statusTarget, setStatusTarget] = useState<CampanaEntity | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<CampanaEntity | null>(null)
+  const [landingModeModalId, setLandingModeModalId] = useState<string | null>(null)
   const [openFrontTick, setOpenFrontTick] = useState(0)
   const [isStorefrontMode, setIsStorefrontMode] = useState(false)
   const [storefrontFromDashboard, setStorefrontFromDashboard] = useState(false)
@@ -1483,28 +1484,45 @@ export function CampanasModule({
                     Ir a la tienda
                   </Button>
                 ) : activeManagerSub === 'suscripciones' ? (
-                  <Button
-                    size="sm"
-                    h="36px"
-                    px="16px"
-                    borderRadius="full"
-                    bg={UI_TOKENS.brandOrange}
-                    color="white"
-                    fontWeight="600"
-                    fontSize="13px"
-                    gap="6px"
-                    _hover={{ bg: UI_TOKENS.brandOrangeHover }}
-                    onClick={() =>
-                      setView({
-                        kind: 'subscription-landing',
-                        id: managedEntity.id,
-                        returnTo: 'manager',
-                      })
-                    }
-                  >
-                    <LuExternalLink size={14} />
-                    Ver landing (Tenant)
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      h="36px"
+                      px="16px"
+                      borderRadius="full"
+                      bg={UI_TOKENS.brandOrange}
+                      color="white"
+                      fontWeight="600"
+                      fontSize="13px"
+                      gap="6px"
+                      _hover={{ bg: UI_TOKENS.brandOrangeHover }}
+                      onClick={() =>
+                        setView({
+                          kind: 'subscription-landing',
+                          id: managedEntity.id,
+                          returnTo: 'manager',
+                        })
+                      }
+                    >
+                      <LuExternalLink size={14} />
+                      Ver landing (Tenant)
+                    </Button>
+                    <Button
+                      size="sm"
+                      h="36px"
+                      px="16px"
+                      borderRadius="full"
+                      variant="plain"
+                      bg={UI_TOKENS.darkPill}
+                      color="white"
+                      fontWeight="600"
+                      fontSize="13px"
+                      _hover={{ bg: UI_TOKENS.darkPillHover }}
+                      onClick={() => setLandingModeModalId(managedEntity.id)}
+                    >
+                      Personalizar landing
+                    </Button>
+                  </>
                 ) : hasStationSubscriptionEnabled(managedEntity) ? (
                   <Button
                     size="sm"
@@ -1537,22 +1555,9 @@ export function CampanasModule({
             <PromocionesSubmodule campana={managedEntity} operadoresStore={operadoresStore} />
           ) : activeManagerSub === 'suscripciones' ? (
             <SuscripcionesSubmodule
-              key={`${managedEntity.id}-${view.initialSuscripcionesTab ?? 'dashboard'}`}
+              key={managedEntity.id}
               campana={managedEntity}
               operadoresStore={operadoresStore}
-              initialTab={view.initialSuscripcionesTab ?? 'dashboard'}
-              onOpenTenantLanding={() =>
-                setView({
-                  kind: 'subscription-landing',
-                  id: managedEntity.id,
-                  returnTo: 'manager',
-                })
-              }
-              onUpdateCampana={(updater) =>
-                setItems((prev) =>
-                  prev.map((item) => (item.id === managedEntity.id ? updater(item) : item)),
-                )
-              }
             />
           ) : (
             <TiendaSubmodule
@@ -1949,171 +1954,6 @@ export function CampanasModule({
                               </Switch.Root>
                             </Flex>
 
-                            {/* Apartado de configuración de la Landing propia cuando Suscripciones está activo */}
-                            {sm === 'suscripciones' && connected && (
-                              <Box
-                                mx="14px"
-                                mb="14px"
-                                p="16px"
-                                borderRadius="12px"
-                                bg="white"
-                                border="1px solid"
-                                borderColor="rgba(255, 105, 0, 0.25)"
-                              >
-                                <Text
-                                  fontSize="13px"
-                                  fontWeight="700"
-                                  color={UI_TOKENS.headingColor}
-                                  mb="4px"
-                                >
-                                  Landing del Módulo de Suscripciones (Vista Tenant)
-                                </Text>
-                                <Text fontSize="11px" color={UI_TOKENS.textMuted} mb="12px">
-                                  Configura aquí la portada y el sistema de suscripción a embeber que verá el tenant antes de pasar a la inscripción de estaciones.
-                                </Text>
-
-                                <Stack gap="10px">
-                                  <SimpleGrid columns={{ base: 1, sm: 2 }} gap="10px">
-                                    <Box>
-                                      <Text fontSize="11px" fontWeight="600" color={UI_TOKENS.headingColor} mb="4px">
-                                        Título de la landing
-                                      </Text>
-                                      <Input
-                                        h="38px"
-                                        px="12px"
-                                        fontSize="13px"
-                                        borderRadius="8px"
-                                        bg="white"
-                                        border="1px solid"
-                                        borderColor={UI_TOKENS.border}
-                                        value={draft.landingTitulo}
-                                        onChange={(e) => {
-                                          setDirtyBuilder(true)
-                                          setDraft({ ...draft, landingTitulo: e.target.value })
-                                        }}
-                                        placeholder={`Suscríbete a ${draft.nombre || 'la campaña'}`}
-                                      />
-                                    </Box>
-
-                                    <Box>
-                                      <Text fontSize="11px" fontWeight="600" color={UI_TOKENS.headingColor} mb="4px">
-                                        Sistema de suscripción a embeber
-                                      </Text>
-                                      <NativeSelect.Root>
-                                        <NativeSelect.Field
-                                          h="38px"
-                                          fontSize="13px"
-                                          borderRadius="8px"
-                                          value={draft.landingEmbedMode}
-                                          onChange={(e) => {
-                                            setDirtyBuilder(true)
-                                            setDraft({
-                                              ...draft,
-                                              landingEmbedMode:
-                                                e.target.value as SubscriptionEmbedMode,
-                                            })
-                                          }}
-                                        >
-                                          <option value="widget">Widget integrado (Demo)</option>
-                                          <option value="url">URL externa (iFrame)</option>
-                                          <option value="html">Código HTML / Script embebido</option>
-                                        </NativeSelect.Field>
-                                        <NativeSelect.Indicator />
-                                      </NativeSelect.Root>
-                                    </Box>
-                                  </SimpleGrid>
-
-                                  {draft.landingEmbedMode === 'url' && (
-                                    <Box>
-                                      <Text fontSize="11px" fontWeight="600" color={UI_TOKENS.headingColor} mb="4px">
-                                        URL del sistema de suscripción embebido
-                                      </Text>
-                                      <Input
-                                        h="38px"
-                                        px="12px"
-                                        fontSize="13px"
-                                        borderRadius="8px"
-                                        bg="white"
-                                        border="1px solid"
-                                        borderColor={UI_TOKENS.border}
-                                        value={draft.landingEmbedUrl}
-                                        onChange={(e) => {
-                                          setDirtyBuilder(true)
-                                          setDraft({ ...draft, landingEmbedUrl: e.target.value })
-                                        }}
-                                        placeholder="https://suscripciones.primax.com.co/embed/..."
-                                      />
-                                    </Box>
-                                  )}
-
-                                  {draft.landingEmbedMode === 'html' && (
-                                    <Box>
-                                      <Text fontSize="11px" fontWeight="600" color={UI_TOKENS.headingColor} mb="4px">
-                                        Código HTML / &lt;iframe&gt; a embeber
-                                      </Text>
-                                      <Textarea
-                                        p="10px"
-                                        fontFamily="mono"
-                                        fontSize="12px"
-                                        borderRadius="8px"
-                                        bg="white"
-                                        border="1px solid"
-                                        borderColor={UI_TOKENS.border}
-                                        rows={3}
-                                        value={draft.landingEmbedHtml}
-                                        onChange={(e) => {
-                                          setDirtyBuilder(true)
-                                          setDraft({ ...draft, landingEmbedHtml: e.target.value })
-                                        }}
-                                        placeholder='<iframe src="https://..." width="100%" height="420"></iframe>'
-                                      />
-                                    </Box>
-                                  )}
-
-                                  <SimpleGrid columns={{ base: 1, sm: 2 }} gap="10px">
-                                    <Box>
-                                      <Text fontSize="11px" fontWeight="600" color={UI_TOKENS.headingColor} mb="4px">
-                                        Descripción corta para el tenant
-                                      </Text>
-                                      <Input
-                                        h="38px"
-                                        px="12px"
-                                        fontSize="13px"
-                                        borderRadius="8px"
-                                        bg="white"
-                                        border="1px solid"
-                                        borderColor={UI_TOKENS.border}
-                                        value={draft.landingSubtitulo}
-                                        onChange={(e) => {
-                                          setDirtyBuilder(true)
-                                          setDraft({ ...draft, landingSubtitulo: e.target.value })
-                                        }}
-                                      />
-                                    </Box>
-
-                                    <Box>
-                                      <Text fontSize="11px" fontWeight="600" color={UI_TOKENS.headingColor} mb="4px">
-                                        Botón hacia inscripción de estaciones
-                                      </Text>
-                                      <Input
-                                        h="38px"
-                                        px="12px"
-                                        fontSize="13px"
-                                        borderRadius="8px"
-                                        bg="white"
-                                        border="1px solid"
-                                        borderColor={UI_TOKENS.border}
-                                        value={draft.landingCtaLabel}
-                                        onChange={(e) => {
-                                          setDirtyBuilder(true)
-                                          setDraft({ ...draft, landingCtaLabel: e.target.value })
-                                        }}
-                                      />
-                                    </Box>
-                                  </SimpleGrid>
-                                </Stack>
-                              </Box>
-                            )}
                           </Box>
                         )
                       })}
@@ -2264,6 +2104,36 @@ export function CampanasModule({
           </Dialog.Positioner>
         </Portal>
       </Dialog.Root>
+
+      {/* 2B. CONSTRUCTOR VISUAL / ARCHIVO NATIVO DE LANDING */}
+      {view.kind === 'landing-builder' && (() => {
+        const target = items.find((c) => c.id === view.id && c.estado !== 'eliminado')
+        if (!target) return null
+        return (
+          <LandingBuilderView
+            campana={target}
+            initialMode={view.mode}
+            onBack={() => setView({ kind: 'manager', id: target.id, activeSub: 'suscripciones' })}
+            onSave={(cfg) =>
+              setItems((prev) =>
+                prev.map((c) => (c.id === target.id ? { ...c, landingBuilder: cfg } : c)),
+              )
+            }
+          />
+        )
+      })()}
+
+      {/* POP-UP SELECTOR DE MODO DE LANDING (Visual vs Archivo nativo) */}
+      <LandingModeSelectorModal
+        open={Boolean(landingModeModalId)}
+        campanaNombre={items.find((c) => c.id === landingModeModalId)?.nombre ?? ''}
+        onClose={() => setLandingModeModalId(null)}
+        onSelectMode={(selectedMode) => {
+          const id = landingModeModalId
+          setLandingModeModalId(null)
+          if (id) setView({ kind: 'landing-builder', id, mode: selectedMode })
+        }}
+      />
 
       {/* MODAL DE ELIMINACIÓN */}
       <Dialog.Root

@@ -6,7 +6,6 @@ import {
   Dialog,
   Flex,
   Grid,
-  GridItem,
   HStack,
   IconButton,
   Image,
@@ -15,10 +14,8 @@ import {
   Portal,
   SimpleGrid,
   Stack,
-  Switch,
   Table,
   Text,
-  Textarea,
 } from '@chakra-ui/react'
 import {
   LuArrowLeft,
@@ -26,11 +23,8 @@ import {
   LuDownload,
   LuExternalLink,
   LuFuel,
-  LuLayers,
-  LuPlus,
   LuShieldAlert,
   LuShoppingCart,
-  LuX,
 } from 'react-icons/lu'
 import programaBanner from '../../../assets/programa-afiliado.jpg'
 import saboresCardBg from '../../../assets/sabores-colombia-card.svg'
@@ -44,17 +38,16 @@ import {
   type OperadoresStore,
 } from '../../operadores/domain'
 import { MetricKpiCard, downloadCsv } from '../../operadores/components/Primitives'
+import { PuntosColombiaContent } from './PuntosColombiaView'
+import { HeroesDelServicioContent } from './HeroesDelServicioView'
 import {
   getSubscriptionLanding,
   getSubscriptionRecords,
   resolveSubscriptionEmbedFrame,
   type CampanaEntity,
-  type SubscriptionEmbedMode,
   type SubscriptionEnrollmentRecord,
   type SubscriptionLandingConfig,
 } from '../domain'
-
-export type SuscripcionesAdminTab = 'dashboard' | 'landing'
 
 const INNER_CARD_BOX = {
   bg: 'white',
@@ -543,6 +536,12 @@ export function SubscriptionTenantLanding({
         boxShadow={UI_TOKENS.cardShadow}
       >
         <Stack gap="24px">
+          {campana.id === 'prog-1' ? (
+            <PuntosColombiaContent />
+          ) : campana.id === 'camp-heroes' ? (
+            <HeroesDelServicioContent />
+          ) : (
+            <>
           {/* Hero visual + Propuesta de valor */}
           <Grid
             templateColumns={{ base: '1fr', lg: '1.15fr 0.85fr' }}
@@ -655,6 +654,8 @@ export function SubscriptionTenantLanding({
               }}
             />
           </Box>
+            </>
+          )}
 
           {/* Puente directo hacia la pantalla de Inscripción de Estaciones */}
           <Flex
@@ -720,17 +721,10 @@ export function SubscriptionTenantLanding({
 export function SuscripcionesSubmodule({
   campana,
   operadoresStore,
-  initialTab = 'dashboard',
-  onOpenTenantLanding,
-  onUpdateCampana,
 }: {
   campana: CampanaEntity
   operadoresStore: OperadoresStore
-  initialTab?: SuscripcionesAdminTab
-  onOpenTenantLanding: () => void
-  onUpdateCampana: (updater: (prev: CampanaEntity) => CampanaEntity) => void
 }) {
-  const [subTab, setSubTab] = useState<SuscripcionesAdminTab>(initialTab)
   const [filterModalOpen, setFilterModalOpen] = useState(false)
 
   // Filtros de vista Administrador
@@ -744,11 +738,6 @@ export function SuscripcionesSubmodule({
     area: '',
     estado: '' as '' | 'Inscrito' | 'Pendiente EDS',
   })
-
-  // Estado editable del Constructor de Landing
-  const currentLanding = getSubscriptionLanding(campana)
-  const [landingDraft, setLandingDraft] = useState<SubscriptionLandingConfig>(currentLanding)
-  const [newBenefitText, setNewBenefitText] = useState('')
 
   const allRecords = getSubscriptionRecords(campana)
   const activeFilterCount = Object.values(filterApplied).filter(Boolean).length
@@ -790,40 +779,6 @@ export function SuscripcionesSubmodule({
     setFilterModalOpen(false)
   }
 
-  const handleSaveLanding = () => {
-    if (!landingDraft.titulo.trim()) {
-      toaster.create({
-        title: 'Título requerido',
-        description: 'Ingresa un título principal para la landing del módulo de suscripciones.',
-        type: 'error',
-      })
-      return
-    }
-    const cleanConfig: SubscriptionLandingConfig = {
-      ...landingDraft,
-      titulo: landingDraft.titulo.trim(),
-      subtitulo: landingDraft.subtitulo.trim(),
-      ctaInscripcionLabel:
-        landingDraft.ctaInscripcionLabel.trim() || 'Continuar a inscripción de estaciones',
-      embedHeight: Math.min(900, Math.max(260, Number(landingDraft.embedHeight) || 420)),
-    }
-    onUpdateCampana((prev) => ({
-      ...prev,
-      suscripcionLanding: cleanConfig,
-    }))
-    setLandingDraft(cleanConfig)
-    toaster.create({
-      title: 'Landing de suscripciones guardada',
-      description: 'Los tenants ya verán la nueva configuración y el sistema embebido.',
-      type: 'success',
-    })
-  }
-
-  const adminPills: { id: SuscripcionesAdminTab; label: string }[] = [
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'landing', label: 'Landing de suscripción' },
-  ]
-
   return (
     <>
       <Box
@@ -835,126 +790,81 @@ export function SuscripcionesSubmodule({
         boxShadow={UI_TOKENS.cardShadow}
       >
         <Stack gap="20px">
-          {/* Barra superior del módulo: Pestañas Admin + Filtros / Previsualizar Tenant */}
+          {/* Barra superior del módulo: Dashboard + Filtros */}
           <Flex justify="space-between" align="center" gap="12px" flexWrap="wrap">
             <HStack bg="#F4F4F5" p="4px" borderRadius="full" gap="2px" display="inline-flex">
-              {adminPills.map((pill) => {
-                const active = subTab === pill.id
-                return (
-                  <Button
-                    key={pill.id}
-                    size="xs"
-                    h="34px"
-                    px="18px"
-                    borderRadius="full"
-                    variant="plain"
-                    bg={active ? UI_TOKENS.darkPill : 'transparent'}
-                    color={active ? 'white' : UI_TOKENS.textMuted}
-                    fontWeight={active ? '600' : '500'}
-                    fontSize="13px"
-                    _hover={{
-                      bg: active ? UI_TOKENS.darkPillHover : 'transparent',
-                      color: active ? 'white' : UI_TOKENS.textPrimary,
-                    }}
-                    onClick={() => setSubTab(pill.id)}
-                  >
-                    {pill.label}
-                  </Button>
-                )
-              })}
+              <Button
+                size="xs"
+                h="34px"
+                px="18px"
+                borderRadius="full"
+                variant="plain"
+                bg={UI_TOKENS.darkPill}
+                color="white"
+                fontWeight="600"
+                fontSize="13px"
+                _hover={{ bg: UI_TOKENS.darkPillHover, color: 'white' }}
+              >
+                Dashboard
+              </Button>
             </HStack>
 
-            {subTab === 'dashboard' ? (
-              <HStack gap="8px" align="center" flexWrap="wrap">
-                {activeFilterCount > 0 && (
-                  <Button
-                    size="xs"
-                    h="36px"
-                    px="14px"
-                    borderRadius="full"
-                    variant="plain"
-                    bg={UI_TOKENS.brandOrangeSoft}
-                    color={UI_TOKENS.brandOrange}
-                    fontWeight="600"
-                    fontSize="12px"
-                    _hover={{ bg: '#FFDAC0' }}
-                    onClick={clearFilters}
-                  >
-                    Limpiar filtros
-                  </Button>
-                )}
+            <HStack gap="8px" align="center" flexWrap="wrap">
+              {activeFilterCount > 0 && (
+                <Button
+                  size="xs"
+                  h="36px"
+                  px="14px"
+                  borderRadius="full"
+                  variant="plain"
+                  bg={UI_TOKENS.brandOrangeSoft}
+                  color={UI_TOKENS.brandOrange}
+                  fontWeight="600"
+                  fontSize="12px"
+                  _hover={{ bg: '#FFDAC0' }}
+                  onClick={clearFilters}
+                >
+                  Limpiar filtros
+                </Button>
+              )}
 
-                <Button
-                  size="xs"
-                  h="36px"
-                  px="16px"
-                  borderRadius="full"
-                  variant="plain"
-                  bg={UI_TOKENS.darkPill}
-                  color="white"
-                  fontWeight="500"
-                  fontSize="13px"
-                  gap="7px"
-                  _hover={{ bg: UI_TOKENS.darkPillHover }}
-                  onClick={() => {
-                    setFilterDraft(filterApplied)
-                    setFilterModalOpen(true)
-                  }}
-                >
-                  <FunnelIcon />
-                  <Text as="span">Filtros</Text>
-                  {activeFilterCount > 0 && (
-                    <Badge
-                      borderRadius="full"
-                      px="6px"
-                      h="18px"
-                      bg={UI_TOKENS.brandOrange}
-                      color="white"
-                      fontSize="10px"
-                      fontWeight="700"
-                    >
-                      {activeFilterCount}
-                    </Badge>
-                  )}
-                </Button>
-              </HStack>
-            ) : (
-              <HStack gap="8px" flexWrap="wrap">
-                <Button
-                  size="xs"
-                  h="36px"
-                  px="16px"
-                  borderRadius="full"
-                  variant="plain"
-                  bg={UI_TOKENS.mutedBg}
-                  color={UI_TOKENS.textPrimary}
-                  fontWeight="600"
-                  fontSize="12px"
-                  _hover={{ bg: '#E4E4E7' }}
-                  onClick={onOpenTenantLanding}
-                >
-                  Previsualizar vista Tenant
-                </Button>
-                <Button
-                  size="xs"
-                  h="36px"
-                  px="18px"
-                  borderRadius="full"
-                  bg={UI_TOKENS.brandOrange}
-                  color="white"
-                  fontWeight="600"
-                  fontSize="12px"
-                  _hover={{ bg: UI_TOKENS.brandOrangeHover }}
-                  onClick={handleSaveLanding}
-                >
-                  Guardar landing
-                </Button>
-              </HStack>
-            )}
+              <Button
+                size="xs"
+                h="36px"
+                px="16px"
+                borderRadius="full"
+                variant="plain"
+                bg={UI_TOKENS.darkPill}
+                color="white"
+                fontWeight="500"
+                fontSize="13px"
+                gap="7px"
+                _hover={{ bg: UI_TOKENS.darkPillHover }}
+                onClick={() => {
+                  setFilterDraft(filterApplied)
+                  setFilterModalOpen(true)
+                }}
+              >
+                <FunnelIcon />
+                <Text as="span">Filtros</Text>
+                {activeFilterCount > 0 && (
+                  <Badge
+                    borderRadius="full"
+                    px="6px"
+                    h="18px"
+                    bg={UI_TOKENS.brandOrange}
+                    color="white"
+                    fontSize="10px"
+                    fontWeight="700"
+                  >
+                    {activeFilterCount}
+                  </Badge>
+                )}
+              </Button>
+            </HStack>
           </Flex>
 
-          {/* 1. VISTA ADMINISTRADOR: MÉTRICAS E INSCRITOS */}
-          {subTab === 'dashboard' && (
+          {/* VISTA ADMINISTRADOR: MÉTRICAS E INSCRITOS */}
             <Stack gap="18px">
               <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} gap="16px">
                 <MetricKpiCard
@@ -990,20 +900,7 @@ export function SuscripcionesSubmodule({
                       Distribución de tenants suscritos a través de la landing embebida
                     </Text>
                   </Box>
-                  <Button
-                    size="xs"
-                    h="30px"
-                    px="12px"
-                    borderRadius="full"
-                    variant="plain"
-                    bg={UI_TOKENS.brandOrangeSoft}
-                    color={UI_TOKENS.brandOrange}
-                    fontSize="12px"
-                    fontWeight="600"
-                    onClick={() => setSubTab('landing')}
-                  >
-                    Configurar landing del tenant
-                  </Button>
+
                 </Flex>
 
                 <SimpleGrid columns={{ base: 1, sm: 2, md: 4 }} gap="12px">
@@ -1103,7 +1000,7 @@ export function SuscripcionesSubmodule({
                     }}
                   >
                     <LuDownload size={13} />
-                    Exportar a Excel (CSV)
+                    Exportar
                   </Button>
                 </Flex>
 
@@ -1127,14 +1024,15 @@ export function SuscripcionesSubmodule({
                           ].map((col, i, arr) => (
                             <Table.ColumnHeader
                               key={col}
-                              h="42px"
+                              h="44px"
+                              py="0"
                               px="14px"
                               bg="#F4F4F5"
                               borderBottom="none"
                               borderLeftRadius={i === 0 ? '8px' : undefined}
                               borderRightRadius={i === arr.length - 1 ? '8px' : undefined}
                               fontSize="12px"
-                              fontWeight="600"
+                              fontWeight="500"
                               color={UI_TOKENS.headingColor}
                             >
                               {col}
@@ -1144,7 +1042,7 @@ export function SuscripcionesSubmodule({
                       </Table.Header>
                       <Table.Body>
                         {filteredRecords.map((rec) => (
-                          <Table.Row key={rec.id} _hover={{ bg: UI_TOKENS.subCardBg }}>
+                          <Table.Row key={rec.id} bg="transparent" _hover={{ bg: UI_TOKENS.subCardBg }}>
                             <Table.Cell py="12px" px="14px" borderBottom="none">
                               <Text fontSize="13px" fontWeight="600" color={UI_TOKENS.headingColor}>
                                 {rec.razonSocialNombre}
@@ -1199,9 +1097,9 @@ export function SuscripcionesSubmodule({
 
                             <Table.Cell py="12px" px="14px" borderBottom="none">
                               <Badge
-                                borderRadius="6px"
-                                px="9px"
-                                h="22px"
+                                borderRadius="4px"
+                                px="8px"
+                                h="20px"
                                 display="inline-flex"
                                 alignItems="center"
                                 bg={
@@ -1229,398 +1127,6 @@ export function SuscripcionesSubmodule({
                 )}
               </Box>
             </Stack>
-          )}
-
-          {/* 2. APARTADO PARA CREAR Y EMBEBER LA LANDING DEL MÓDULO DE SUSCRIPCIONES */}
-          {subTab === 'landing' && (
-            <Grid
-              templateColumns={{ base: '1fr', xl: '1fr 1.05fr' }}
-              gap="20px"
-              alignItems="start"
-            >
-              {/* Columna Izquierda: Configuración de Contenido y Sistema Embebido */}
-              <GridItem>
-                <Stack gap="16px">
-                  <Box {...INNER_CARD_BOX}>
-                    <HStack gap="8px" mb="12px">
-                      <LuLayers size={16} color={UI_TOKENS.brandOrange} />
-                      <Text fontSize="15px" fontWeight="700" color={UI_TOKENS.headingColor}>
-                        Contenido de la Landing del Tenant
-                      </Text>
-                    </HStack>
-
-                    <Stack gap="12px">
-                      <Box>
-                        <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="5px">
-                          Título principal de la landing
-                        </Text>
-                        <Input
-                          {...FIELD_INPUT_PROPS}
-                          value={landingDraft.titulo}
-                          onChange={(e) =>
-                            setLandingDraft({ ...landingDraft, titulo: e.target.value })
-                          }
-                          placeholder="Ej. Suscríbete a Gana con Primax 2026"
-                        />
-                      </Box>
-
-                      <Box>
-                        <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="5px">
-                          Descripción / instrucciones para el tenant
-                        </Text>
-                        <Textarea
-                          p="12px"
-                          fontSize="13px"
-                          borderRadius="8px"
-                          bg="white"
-                          border="1px solid"
-                          borderColor={UI_TOKENS.border}
-                          color={UI_TOKENS.textPrimary}
-                          rows={3}
-                          value={landingDraft.subtitulo}
-                          onChange={(e) =>
-                            setLandingDraft({ ...landingDraft, subtitulo: e.target.value })
-                          }
-                        />
-                      </Box>
-
-                      <Box>
-                        <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="6px">
-                          Beneficios o puntos clave en la portada
-                        </Text>
-                        <Stack gap="6px" mb="8px">
-                          {landingDraft.beneficios.map((ben, idx) => (
-                            <Flex
-                              key={`${ben}-${idx}`}
-                              px="10px"
-                              py="7px"
-                              borderRadius="8px"
-                              bg={UI_TOKENS.subCardBg}
-                              justify="space-between"
-                              align="center"
-                              gap="8px"
-                            >
-                              <Text fontSize="12px" color={UI_TOKENS.textPrimary} truncate>
-                                {ben}
-                              </Text>
-                              <IconButton
-                                aria-label="Quitar beneficio"
-                                size="2xs"
-                                boxSize="20px"
-                                minW="20px"
-                                borderRadius="full"
-                                variant="plain"
-                                onClick={() =>
-                                  setLandingDraft({
-                                    ...landingDraft,
-                                    beneficios: landingDraft.beneficios.filter(
-                                      (_, i) => i !== idx,
-                                    ),
-                                  })
-                                }
-                              >
-                                <LuX size={11} />
-                              </IconButton>
-                            </Flex>
-                          ))}
-                        </Stack>
-
-                        <HStack gap="8px">
-                          <Input
-                            {...FIELD_INPUT_PROPS}
-                            h="36px"
-                            placeholder="Añadir beneficio o requisito..."
-                            value={newBenefitText}
-                            onChange={(e) => setNewBenefitText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && newBenefitText.trim()) {
-                                e.preventDefault()
-                                setLandingDraft({
-                                  ...landingDraft,
-                                  beneficios: [
-                                    ...landingDraft.beneficios,
-                                    newBenefitText.trim(),
-                                  ],
-                                })
-                                setNewBenefitText('')
-                              }
-                            }}
-                          />
-                          <Button
-                            size="xs"
-                            h="36px"
-                            px="14px"
-                            borderRadius="full"
-                            variant="plain"
-                            bg={UI_TOKENS.mutedBg}
-                            color={UI_TOKENS.headingColor}
-                            fontWeight="600"
-                            onClick={() => {
-                              if (!newBenefitText.trim()) return
-                              setLandingDraft({
-                                ...landingDraft,
-                                beneficios: [
-                                  ...landingDraft.beneficios,
-                                  newBenefitText.trim(),
-                                ],
-                              })
-                              setNewBenefitText('')
-                            }}
-                          >
-                            <LuPlus size={13} />
-                            Añadir
-                          </Button>
-                        </HStack>
-                      </Box>
-                    </Stack>
-                  </Box>
-
-                  <Box {...INNER_CARD_BOX}>
-                    <Text fontSize="15px" fontWeight="700" color={UI_TOKENS.headingColor} mb="4px">
-                      Sistema de Suscripción Embebido y Enlace a Estaciones
-                    </Text>
-                    <Text fontSize="12px" color={UI_TOKENS.textMuted} mb="14px">
-                      Conecta el motor externo o formulario embebido que verá el tenant antes de pasar a la pantalla de inscripción de estaciones.
-                    </Text>
-
-                    <Stack gap="12px">
-                      <SimpleGrid columns={{ base: 1, sm: 2 }} gap="12px">
-                        <Box>
-                          <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="5px">
-                            Modo de integración
-                          </Text>
-                          <NativeSelect.Root>
-                            <NativeSelect.Field
-                              {...SELECT_PROPS}
-                              value={landingDraft.embedMode}
-                              onChange={(e) =>
-                                setLandingDraft({
-                                  ...landingDraft,
-                                  embedMode: e.target.value as SubscriptionEmbedMode,
-                                })
-                              }
-                            >
-                              <option value="widget">Widget de suscripción integrado (Demo)</option>
-                              <option value="url">URL externa (iFrame embebido)</option>
-                              <option value="html">Código HTML / iFrame personalizado</option>
-                            </NativeSelect.Field>
-                            <NativeSelect.Indicator />
-                          </NativeSelect.Root>
-                        </Box>
-
-                        <Box>
-                          <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="5px">
-                            Altura del bloque embebido (px)
-                          </Text>
-                          <Input
-                            {...FIELD_INPUT_PROPS}
-                            type="number"
-                            min={260}
-                            max={900}
-                            value={String(landingDraft.embedHeight)}
-                            onChange={(e) =>
-                              setLandingDraft({
-                                ...landingDraft,
-                                embedHeight: Number(e.target.value) || 420,
-                              })
-                            }
-                          />
-                        </Box>
-                      </SimpleGrid>
-
-                      {landingDraft.embedMode === 'url' && (
-                        <Box>
-                          <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="5px">
-                            URL del sistema de suscripción (https://...)
-                          </Text>
-                          <Input
-                            {...FIELD_INPUT_PROPS}
-                            value={landingDraft.embedUrl}
-                            onChange={(e) =>
-                              setLandingDraft({ ...landingDraft, embedUrl: e.target.value })
-                            }
-                            placeholder="https://suscripciones.primax.com.co/embed/..."
-                          />
-                        </Box>
-                      )}
-
-                      {landingDraft.embedMode === 'html' && (
-                        <Box>
-                          <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="5px">
-                            Código HTML / &lt;iframe&gt; del sistema de suscripción
-                          </Text>
-                          <Textarea
-                            p="12px"
-                            fontFamily="mono"
-                            fontSize="12px"
-                            borderRadius="8px"
-                            bg="white"
-                            border="1px solid"
-                            borderColor={UI_TOKENS.border}
-                            rows={4}
-                            value={landingDraft.embedHtml}
-                            onChange={(e) =>
-                              setLandingDraft({ ...landingDraft, embedHtml: e.target.value })
-                            }
-                            placeholder='<iframe src="https://..." width="100%" height="420"></iframe>'
-                          />
-                        </Box>
-                      )}
-
-                      <Box>
-                        <Text fontSize="12px" fontWeight="600" color={UI_TOKENS.headingColor} mb="5px">
-                          Texto del botón hacia inscripción de estaciones
-                        </Text>
-                        <Input
-                          {...FIELD_INPUT_PROPS}
-                          value={landingDraft.ctaInscripcionLabel}
-                          onChange={(e) =>
-                            setLandingDraft({
-                              ...landingDraft,
-                              ctaInscripcionLabel: e.target.value,
-                            })
-                          }
-                          placeholder="Continuar a inscripción de estaciones"
-                        />
-                      </Box>
-
-                      <Flex
-                        p="12px 14px"
-                        borderRadius="12px"
-                        bg={UI_TOKENS.subCardBg}
-                        justify="space-between"
-                        align="center"
-                        gap="12px"
-                      >
-                        <Box>
-                          <Text fontSize="12px" fontWeight="700" color={UI_TOKENS.headingColor}>
-                            Exigir confirmación en el widget antes de pasar a estaciones
-                          </Text>
-                          <Text fontSize="11px" color={UI_TOKENS.textMuted}>
-                            Bloquea el botón de inscripción de EDS hasta que el tenant envíe su registro en el formulario embebido.
-                          </Text>
-                        </Box>
-                        <Switch.Root
-                          colorPalette="orange"
-                          checked={landingDraft.requiereSuscripcionPrevia}
-                          onCheckedChange={(e) =>
-                            setLandingDraft({
-                              ...landingDraft,
-                              requiereSuscripcionPrevia: Boolean(e.checked),
-                            })
-                          }
-                        >
-                          <Switch.HiddenInput />
-                          <Switch.Control>
-                            <Switch.Thumb />
-                          </Switch.Control>
-                        </Switch.Root>
-                      </Flex>
-                    </Stack>
-                  </Box>
-                </Stack>
-              </GridItem>
-
-              {/* Columna Derecha: Vista Previa en Vivo de la Landing del Tenant */}
-              <GridItem>
-                <Box
-                  p="18px"
-                  borderRadius="20px"
-                  bg="#FAFAFA"
-                  border="1px solid"
-                  borderColor="#E4E4E7"
-                >
-                  <Flex justify="space-between" align="center" mb="12px" gap="8px">
-                    <Badge
-                      borderRadius="full"
-                      px="10px"
-                      h="22px"
-                      bg="#C9CBF6"
-                      color="#1E22AA"
-                      fontSize="11px"
-                      fontWeight="600"
-                    >
-                      Vista previa en vivo · Experiencia Tenant
-                    </Badge>
-                    <Button
-                      size="2xs"
-                      h="26px"
-                      px="10px"
-                      borderRadius="full"
-                      bg={UI_TOKENS.brandOrange}
-                      color="white"
-                      fontSize="11px"
-                      fontWeight="600"
-                      onClick={onOpenTenantLanding}
-                    >
-                      Abrir pantalla completa
-                    </Button>
-                  </Flex>
-
-                  <Box
-                    bg="white"
-                    p="18px"
-                    borderRadius="18px"
-                    border="1px solid"
-                    borderColor="#F4F4F5"
-                  >
-                    <Stack gap="16px">
-                      <Box>
-                        <Text
-                          fontSize="20px"
-                          fontWeight="700"
-                          color={UI_TOKENS.headingColor}
-                          lineHeight="1.2"
-                          mb="6px"
-                        >
-                          {landingDraft.titulo || 'Título de la landing'}
-                        </Text>
-                        <Text fontSize="12px" color={UI_TOKENS.textMuted} lineHeight="1.5">
-                          {landingDraft.subtitulo || 'Descripción para el tenant...'}
-                        </Text>
-                      </Box>
-
-                      <EmbeddedSubscriptionSurface
-                        campana={campana}
-                        config={landingDraft}
-                        operadoresStore={operadoresStore}
-                        subscribedInSession={false}
-                        compactPreview
-                      />
-
-                      <Flex
-                        p="14px 16px"
-                        borderRadius="14px"
-                        bg={UI_TOKENS.brandOrangeSoft}
-                        justify="space-between"
-                        align="center"
-                        gap="10px"
-                        flexWrap="wrap"
-                      >
-                        <Text fontSize="12px" fontWeight="700" color={UI_TOKENS.headingColor}>
-                          Paso 2 · Selección y firma de EDS
-                        </Text>
-                        <Button
-                          size="xs"
-                          h="32px"
-                          px="16px"
-                          borderRadius="full"
-                          bg={UI_TOKENS.brandOrange}
-                          color="white"
-                          fontSize="11px"
-                          fontWeight="600"
-                          onClick={onOpenTenantLanding}
-                        >
-                          {landingDraft.ctaInscripcionLabel ||
-                            'Continuar a inscripción de estaciones'}
-                        </Button>
-                      </Flex>
-                    </Stack>
-                  </Box>
-                </Box>
-              </GridItem>
-            </Grid>
-          )}
         </Stack>
       </Box>
 
